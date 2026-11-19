@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Special for Diska ❤️</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            overflow-x: hidden;
+            padding: 20px;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.92);
+            padding: 30px 20px;
+            border-radius: 24px;
+            box-shadow: 0 15px 35px rgba(255, 75, 43, 0.15);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            max-width: 360px;
+            width: 100%;
+            position: relative;
+            z-index: 10;
+        }
+
+        .profile-img {
+            width: 150px;
+            height: 150px;
+            border-radius: 20px;
+            object-fit: cover;
+            border: 4px solid #ff4b2b;
+            margin-bottom: 20px;
+            box-shadow: 0 8px 20px rgba(255, 75, 43, 0.25);
+            transition: transform 0.3s ease;
+        }
+
+        .lock-icon {
+            font-size: 50px;
+            margin-bottom: 15px;
+        }
+
+        h1 {
+            color: #ff4b2b;
+            font-size: 1.6rem;
+            margin-bottom: 12px;
+            font-weight: 700;
+        }
+
+        p {
+            color: #444;
+            font-size: 1rem;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        /* Styling Form Input PIN */
+        .pin-input {
+            width: 80%;
+            padding: 12px 15px;
+            font-size: 1.2rem;
+            text-align: center;
+            letter-spacing: 5px;
+            border: 2px solid #ff9a9e;
+            border-radius: 15px;
+            margin-bottom: 15px;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+
+        .pin-input:focus {
+            border-color: #ff4b2b;
+            box-shadow: 0 0 10px rgba(255, 75, 43, 0.2);
+        }
+
+        .error-msg {
+            color: #ff4b2b;
+            font-size: 0.85rem;
+            margin-bottom: 15px;
+            display: none;
+        }
+
+        .btn-yes {
+            padding: 14px 32px;
+            font-size: 1rem;
+            font-weight: 600;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            background: linear-gradient(45deg, #ff4b2b, #ff416c);
+            color: white;
+            box-shadow: 0 6px 20px rgba(255, 75, 43, 0.35);
+            transition: all 0.2s ease;
+            width: 100%;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .btn-yes:active {
+            transform: scale(0.96);
+        }
+
+        /* Hati melayang */
+        .heart {
+            position: fixed;
+            color: #ff4b2b;
+            font-size: 22px;
+            animation: float 4s linear infinite;
+            bottom: -30px;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+            100% { transform: translateY(-100vh) rotate(360deg); opacity: 0; }
+        }
+
+        /* Animasi Goyang saat PIN Salah */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-10px); }
+            40%, 80% { transform: translateX(10px); }
+        }
+        .shake {
+            animation: shake 0.4s ease;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Musik Latar: Rizky Febian - Kata -->
+    <audio id="bgMusic" loop preload="auto">
+        <source src="https://files.catbox.moe/a8t5v6.mp3" type="audio/mpeg">
+    </audio>
+
+    <!-- Halaman PIN (Awal) -->
+    <div class="card" id="pinCard">
+        <div class="lock-icon">🔒</div>
+        <h1>Layar Terkunci</h1>
+        <p>Masukkan PIN rahasia untuk membuka pesan ini ❤️</p>
+        
+        <input type="password" id="pinInput" class="pin-input" maxlength="4" placeholder="••••" pattern="[0-9]*" inputmode="numeric">
+        <div id="errorMsg" class="error-msg">PIN salah! Coba tanggal lahir atau tanggal jadian 🙈</div>
+        
+        <button class="btn-yes" onclick="checkPin()">Buka Rahasia ✨</button>
+    </div>
+
+    <!-- Halaman Utama (Sembunyi dulu) -->
+    <div class="card" id="mainCard" style="display: none;">
+        <img id="diskaImg" class="profile-img" src="image.png" alt="Diska">
+        
+        <h1 id="title">Hai Diska! ✨</h1>
+        <p id="text">Kamu tahu gak? Dari sekian banyak bintang di langit, cuma kamu yang paling bersinar di hatiku. 💖</p>
+        
+        <button class="btn-yes" onclick="nextPage()">Lanjut 🥰</button>
+    </div>
+
+    <script>
+        // ATUR PIN DI SINI (Default: 1234)
+        const CORRECT_PIN = "1234";
+
+        let musicStarted = false;
+        const music = document.getElementById('bgMusic');
+
+        // Fungsi Cek PIN
+        function checkPin() {
+            const pinInput = document.getElementById('pinInput').value;
+            const pinCard = document.getElementById('pinCard');
+            const errorMsg = document.getElementById('errorMsg');
+
+            if (pinInput === CORRECT_PIN) {
+                // Putar Musik
+                if (!musicStarted) {
+                    music.play().catch(() => {});
+                    musicStarted = true;
+                }
+
+                // Sembunyikan Halaman PIN & Tampilkan Halaman Utama
+                pinCard.style.display = 'none';
+                document.getElementById('mainCard').style.display = 'block';
+            } else {
+                // Tampilkan Error dan Goyang Card
+                errorMsg.style.display = 'block';
+                pinCard.classList.add('shake');
+                setTimeout(() => {
+                    pinCard.classList.remove('shake');
+                }, 400);
+            }
+        }
+
+        // Efek Love Melayang
+        function createHeart() {
+            const heart = document.createElement('div');
+            heart.classList.add('heart');
+            heart.innerHTML = '❤️';
+            heart.style.left = Math.random() * 100 + 'vw';
+            heart.style.animationDuration = Math.random() * 2 + 3 + 's';
+            document.body.appendChild(heart);
+
+            setTimeout(() => { heart.remove(); }, 5000);
+        }
+        setInterval(createHeart, 350);
+
+        // Alur Pesan Bucin
+        let step = 0;
+        const textElement = document.getElementById('text');
+        const cardElement = document.getElementById('mainCard');
+
+        const messages = [
+            "Makasih ya udah selalu bikin hari-hariku lebih berwarna. 😊",
+            "Jangan lupa jaga kesehatan dan selalu tersenyum, Diska! ✨",
+            "Terakhir... mau janji sesuatu gak?"
+        ];
+
+        function nextPage() {
+            if (step < messages.length) {
+                textElement.innerText = messages[step];
+                step++;
+            } else {
+                cardElement.innerHTML = `
+                    <img class="profile-img" src="image.png" alt="Diska Cute">
+                    <h1>I Love You, Diska! ❤️</h1>
+                    <p>Tetap jadi Diska yang aku kenal ya! Muaahh 🙈✨</p>
+                `;
+            }
+        }
+    </script>
+</body>
+</html>
