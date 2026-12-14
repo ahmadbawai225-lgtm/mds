@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Peta Interaktif Real-Time</title>
+    <title>Treasure Hunt Map</title>
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
@@ -11,6 +11,34 @@
         * { box-sizing: border-box; margin: 0; padding: 0; }
         body, html { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
         #map { width: 100%; height: 100%; z-index: 1; }
+
+        /* Banner Status Harta Karun di Atas */
+        .header-info {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            right: 16px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(6px);
+            padding: 12px 16px;
+            border-radius: 16px;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.15);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .header-title { font-size: 14px; font-weight: 700; color: #111827; }
+        .header-sub { font-size: 12px; color: #4b5563; margin-top: 2px; }
+        .badge-skor {
+            background: #fef3c7;
+            color: #b45309;
+            font-weight: 700;
+            font-size: 13px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid #f59e0b;
+        }
 
         /* Tombol Kontrol di Bawah */
         .kontrol-bawah {
@@ -86,12 +114,71 @@
             z-index: 2;
         }
 
+        /* Ikon Harta Karun Custom */
+        .treasure-marker {
+            font-size: 28px;
+            line-height: 1;
+            filter: drop-shadow(0 3px 5px rgba(0,0,0,0.35));
+            transition: transform 0.2s;
+        }
+        .treasure-marker.found {
+            filter: grayscale(0.2) drop-shadow(0 2px 4px rgba(16,185,129,0.5));
+        }
+
+        /* Modal Notifikasi Harta Karun Ditemukan */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.55);
+            z-index: 2000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .modal-card {
+            background: #ffffff;
+            border-radius: 20px;
+            padding: 24px;
+            max-width: 340px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+            animation: popIn 0.3s ease;
+        }
+        @keyframes popIn {
+            from { transform: scale(0.85); opacity: 0; }
+            to { transform: scale(1); opacity: 1; }
+        }
+        .modal-icon { font-size: 48px; margin-bottom: 12px; }
+        .modal-title { font-size: 18px; font-weight: 800; color: #111827; margin-bottom: 8px; }
+        .modal-desc { font-size: 14px; color: #4b5563; line-height: 1.5; margin-bottom: 20px; }
+        .modal-btn {
+            background: #f59e0b;
+            color: #ffffff;
+            border: none;
+            width: 100%;
+            padding: 12px;
+            border-radius: 12px;
+            font-weight: 700;
+            font-size: 15px;
+            cursor: pointer;
+        }
+
         .leaflet-popup-content-wrapper { border-radius: 12px; }
         .popup-judul { font-size: 15px; font-weight: 700; color: #111827; margin-bottom: 4px; }
         .popup-ket { font-size: 13px; color: #4b5563; line-height: 1.4; }
     </style>
 </head>
 <body>
+
+    <div class="header-info">
+        <div>
+            <div class="header-title">🏴‍☠️ Misi Treasure Hunt</div>
+            <div id="infoJarak" class="header-sub">Dekati peti harta karun di peta!</div>
+        </div>
+        <div id="badgeSkor" class="badge-skor">0 / 2</div>
+    </div>
 
     <div id="map"></div>
     
@@ -100,79 +187,114 @@
         <button id="btnLokasi" class="btn-lokasi" onclick="toggleLacak()">📍 Mulai Lacak</button>
     </div>
 
+    <!-- Pop-up Harta Karun Ditemukan -->
+    <div id="modalHarta" class="modal-overlay">
+        <div class="modal-card">
+            <div class="modal-icon">🎉💰</div>
+            <div id="modalJudul" class="modal-title">Harta Karun Ditemukan!</div>
+            <div id="modalPesan" class="modal-desc">Kamu berhasil mencapai titik lokasi harta karun.</div>
+            <button class="modal-btn" onclick="tutupModal()">Lanjutkan Pencarian</button>
+        </div>
+    </div>
+
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
     <script>
         // =====================================================================
-        // 1. DAFTAR TITIK KOORDINAT (EDIT BAGIAN INI SAJA)
+        // 1. TITIK KOORDINAT HARTA KARUN (SESUAI SCREENSHOT GOOGLE MAPS)
         // =====================================================================
-        const daftarTitik = [
+        const daftarHartaKarun = [
             {
-                nama: "Titik 1 - Pintu Utama",
-                lat: -3.440512,
-                lng: 114.832145,
-                ket: "Area titik kumpul dan registrasi awal."
+                id: 1,
+                nama: "Harta Karun #1",
+                lat: -3.4396876,
+                lng: 114.8505358,
+                ket: "Peti Harta Karun Pertama! Dekati lokasi ini untuk membukanya.",
+                ditemukan: false,
+                marker: null
             },
             {
-                nama: "Titik 2 - Pos Tengah",
-                lat: -3.441200,
-                lng: 114.833100,
-                ket: "Cek petunjuk berikutnya di dekat area ini."
-            },
-            {
-                nama: "Titik 3 - Pos Akhir",
-                lat: -3.439850,
-                lng: 114.833800,
-                ket: "Garis finis! Tunjukkan layar ini ke petugas."
+                id: 2,
+                nama: "Harta Karun #2",
+                lat: -3.4396203,
+                lng: 114.8506736,
+                ket: "Peti Harta Karun Kedua! Dekati lokasi ini untuk membukanya.",
+                ditemukan: false,
+                marker: null
             }
         ];
 
+        // Radius jarak (dalam meter) agar harta karun otomatis terbuka saat didekati
+        const RADIUS_TEMUKAN_METER = 12;
+
         // =====================================================================
-        // 2. INISIALISASI PETA & MARKER
+        // 2. INISIALISASI PETA & IKON HARTA KARUN
         // =====================================================================
-        const map = L.map('map', { zoomControl: false }).setView([daftarTitik[0].lat, daftarTitik[0].lng], 17);
+        const map = L.map('map', { zoomControl: false }).setView([daftarHartaKarun[0].lat, daftarHartaKarun[0].lng], 19);
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
+            maxZoom: 20,
             attribution: '&copy; OpenStreetMap'
         }).addTo(map);
 
+        const ikonPetiTutup = L.divIcon({
+            className: 'custom-treasure',
+            html: '<div class="treasure-marker">💰</div>',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+
+        const ikonPetiBuka = L.divIcon({
+            className: 'custom-treasure',
+            html: '<div class="treasure-marker found">✅</div>',
+            iconSize: [32, 32],
+            iconAnchor: [16, 16]
+        });
+
         const kumpulanMarker = [];
-        daftarTitik.forEach((titik) => {
-            const marker = L.marker([titik.lat, titik.lng]).addTo(map);
+        daftarHartaKarun.forEach((harta) => {
+            // Lingkaran area deteksi harta karun
+            L.circle([harta.lat, harta.lng], {
+                radius: RADIUS_TEMUKAN_METER,
+                color: '#f59e0b',
+                fillColor: '#fbbf24',
+                fillOpacity: 0.15,
+                weight: 1,
+                dashArray: '4, 4'
+            }).addTo(map);
+
+            const marker = L.marker([harta.lat, harta.lng], { icon: ikonPetiTutup }).addTo(map);
             marker.bindPopup(`
-                <div class="popup-judul">${titik.nama}</div>
-                <div class="popup-ket">${titik.ket}</div>
+                <div class="popup-judul">${harta.nama}</div>
+                <div class="popup-ket">${harta.ket}</div>
             `);
+            harta.marker = marker;
             kumpulanMarker.push(marker);
         });
 
         if (kumpulanMarker.length > 0) {
             const grup = new L.featureGroup(kumpulanMarker);
-            map.fitBounds(grup.getBounds().pad(0.2));
+            map.fitBounds(grup.getBounds().pad(0.4));
         }
 
         // =====================================================================
-        // 3. SISTEM PELACAKAN HALUS (SMOOTH INTERPOLATION) & KOMPAS
+        // 3. SISTEM PELACAKAN HALUS & DETEKSI JARAK HARTA KARUN
         // =====================================================================
         let markerPengguna = null;
         let lingkaranAkurasi = null;
         let watchId = null;
         let autoFollow = true;
 
-        // Variabel untuk animasi pergerakan halus
         let posSaatIni = null;
         let posTarget = null;
         let animasiFrame = null;
 
-        // Matikan auto-follow jika user menggeser peta secara manual
         map.on('dragstart', () => {
             autoFollow = false;
             const btn = document.getElementById('btnLokasi');
             if (watchId !== null) btn.textContent = "🎯 Fokus ke Saya";
         });
 
-        // Buat custom icon untuk titik pengguna
         const ikonPengguna = L.divIcon({
             className: 'custom-user-icon',
             html: `
@@ -185,7 +307,6 @@
             iconAnchor: [18, 18]
         });
 
-        // Loop animasi 60fps agar pergerakan meluncur halus tanpa melompat
         function jalankanAnimasiHalus() {
             if (posSaatIni && posTarget && markerPengguna) {
                 const faktor = 0.15;
@@ -207,15 +328,64 @@
             animasiFrame = requestAnimationFrame(jalankanAnimasiHalus);
         }
 
+        function cekJarakHartaKarun(userLat, userLng) {
+            let jarakTerdekat = Infinity;
+            let namaTerdekat = "";
+
+            daftarHartaKarun.forEach((harta) => {
+                if (!harta.ditemukan) {
+                    const jarak = map.distance([userLat, userLng], [harta.lat, harta.lng]);
+                    
+                    if (jarak < jarakTerdekat) {
+                        jarakTerdekat = jarak;
+                        namaTerdekat = harta.nama;
+                    }
+
+                    // Jika masuk ke dalam radius harta karun
+                    if (jarak <= RADIUS_TEMUKAN_METER) {
+                        harta.ditemukan = true;
+                        harta.marker.setIcon(ikonPetiBuka);
+                        harta.marker.setPopupContent(`
+                            <div class="popup-judul">✅ ${harta.nama} (Ditemukan!)</div>
+                            <div class="popup-ket">Harta karun ini sudah berhasil diklaim.</div>
+                        `);
+                        updateSkor();
+                        tampilkanModal(harta.nama);
+                    }
+                }
+            });
+
+            const infoJarak = document.getElementById('infoJarak');
+            if (jarakTerdekat !== Infinity) {
+                infoJarak.textContent = `Jarak ke ${namaTerdekat}: ${Math.round(jarakTerdekat)} meter`;
+            } else {
+                infoJarak.textContent = "Semua harta karun telah ditemukan! 🎉";
+            }
+        }
+
+        function updateSkor() {
+            const jumlahDitemukan = daftarHartaKarun.filter(h => h.ditemukan).length;
+            document.getElementById('badgeSkor').textContent = `${jumlahDitemukan} / ${daftarHartaKarun.length}`;
+        }
+
+        function tampilkanModal(namaHarta) {
+            document.getElementById('modalJudul').textContent = `${namaHarta} Ditemukan!`;
+            document.getElementById('modalPesan').textContent = `Selamat! Kamu berhasil menemukan lokasi ${namaHarta}.`;
+            document.getElementById('modalHarta').style.display = 'flex';
+        }
+
+        function tutupModal() {
+            document.getElementById('modalHarta').style.display = 'none';
+        }
+
         function toggleLacak() {
             const btn = document.getElementById('btnLokasi');
 
-            // Jika sudah melacak tapi user habis menggeser peta, fokuskan kembali
             if (watchId !== null) {
                 autoFollow = true;
                 btn.textContent = "🔵 Mengikuti";
                 if (posSaatIni) {
-                    map.setView([posSaatIni.lat, posSaatIni.lng], 18, { animate: true });
+                    map.setView([posSaatIni.lat, posSaatIni.lng], 19, { animate: true });
                 }
                 return;
             }
@@ -254,13 +424,15 @@
                         }).addTo(map);
 
                         markerPengguna = L.marker([lat, lng], { icon: ikonPengguna, zIndexOffset: 1000 }).addTo(map);
-                        map.setView([lat, lng], 18);
+                        map.setView([lat, lng], 19);
                         
                         jalankanAnimasiHalus();
                     } else {
                         posTarget = { lat, lng };
                         lingkaranAkurasi.setRadius(akurasi);
                     }
+
+                    cekJarakHartaKarun(lat, lng);
                 },
                 (err) => {
                     btn.textContent = "📍 Mulai Lacak";
@@ -277,7 +449,6 @@
             );
         }
 
-        // Sensor kompas agar panah arah langsung berputar tanpa delay GPS
         function aktifkanKompas() {
             if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
                 DeviceOrientationEvent.requestPermission()
