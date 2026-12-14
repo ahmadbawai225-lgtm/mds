@@ -3,36 +3,87 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Peta Interaktif Koordinat</title>
+    <title>Peta Interaktif Real-Time</title>
 
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
-        body, html { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        body, html { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
         #map { width: 100%; height: 100%; z-index: 1; }
 
-        .btn-lokasi {
+        /* Tombol Kontrol di Bawah */
+        .kontrol-bawah {
             position: fixed;
             bottom: 24px;
             right: 16px;
+            left: 16px;
             z-index: 1000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .status-gps {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(4px);
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-size: 12px;
+            color: #374151;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            pointer-events: auto;
+        }
+
+        .btn-lokasi {
             background: #ffffff;
             color: #1f2937;
             border: none;
-            padding: 12px 16px;
+            padding: 12px 18px;
             border-radius: 50px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.25);
             font-weight: 600;
             font-size: 14px;
             cursor: pointer;
             display: flex;
             align-items: center;
             gap: 8px;
+            pointer-events: auto;
         }
         .btn-lokasi.aktif {
             background: #2563eb;
             color: #ffffff;
+        }
+
+        /* Ikon Titik Pengguna dengan Panah Arah */
+        .user-puck-container {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .user-puck-arrow {
+            position: absolute;
+            top: 0;
+            width: 0;
+            height: 0;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-bottom: 12px solid #2563eb;
+            transform-origin: 50% 18px;
+            display: none;
+        }
+        .user-puck-dot {
+            width: 16px;
+            height: 16px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(37, 99, 235, 0.6);
+            z-index: 2;
         }
 
         .leaflet-popup-content-wrapper { border-radius: 12px; }
@@ -43,7 +94,11 @@
 <body>
 
     <div id="map"></div>
-    <button id="btnLokasi" class="btn-lokasi" onclick="mulaiLacak()">📍 Mulai Lacak</button>
+    
+    <div class="kontrol-bawah">
+        <div id="statusGps" class="status-gps">GPS: Menunggu</div>
+        <button id="btnLokasi" class="btn-lokasi" onclick="toggleLacak()">📍 Mulai Lacak</button>
+    </div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
@@ -75,7 +130,7 @@
         // =====================================================================
         // 2. INISIALISASI PETA & MARKER
         // =====================================================================
-        const map = L.map('map').setView([daftarTitik[0].lat, daftarTitik[0].lng], 17);
+        const map = L.map('map', { zoomControl: false }).setView([daftarTitik[0].lat, daftarTitik[0].lng], 17);
 
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -98,83 +153,161 @@
         }
 
         // =====================================================================
-        // 3. PELACAKAN REAL-TIME (BERGERAK SAAT JALAN)
+        // 3. SISTEM PELACAKAN HALUS (SMOOTH INTERPOLATION) & KOMPAS
         // =====================================================================
         let markerPengguna = null;
         let lingkaranAkurasi = null;
         let watchId = null;
-        let pertamaKali = true;
+        let autoFollow = true;
 
-        function mulaiLacak() {
+        // Variabel untuk animasi pergerakan halus
+        let posSaatIni = null;
+        let posTarget = null;
+        let animasiFrame = null;
+
+        // Matikan auto-follow jika user menggeser peta secara manual
+        map.on('dragstart', () => {
+            autoFollow = false;
+            const btn = document.getElementById('btnLokasi');
+            if (watchId !== null) btn.textContent = "🎯 Fokus ke Saya";
+        });
+
+        // Buat custom icon untuk titik pengguna
+        const ikonPengguna = L.divIcon({
+            className: 'custom-user-icon',
+            html: `
+                <div class="user-puck-container">
+                    <div id="panahArah" class="user-puck-arrow"></div>
+                    <div class="user-puck-dot"></div>
+                </div>
+            `,
+            iconSize: [36, 36],
+            iconAnchor: [18, 18]
+        });
+
+        // Loop animasi 60fps agar pergerakan meluncur halus tanpa melompat
+        function jalankanAnimasiHalus() {
+            if (posSaatIni && posTarget && markerPengguna) {
+                const faktor = 0.15;
+                const dLat = posTarget.lat - posSaatIni.lat;
+                const dLng = posTarget.lng - posSaatIni.lng;
+
+                if (Math.abs(dLat) > 0.0000001 || Math.abs(dLng) > 0.0000001) {
+                    posSaatIni.lat += dLat * faktor;
+                    posSaatIni.lng += dLng * faktor;
+
+                    markerPengguna.setLatLng([posSaatIni.lat, posSaatIni.lng]);
+                    lingkaranAkurasi.setLatLng([posSaatIni.lat, posSaatIni.lng]);
+
+                    if (autoFollow) {
+                        map.panTo([posSaatIni.lat, posSaatIni.lng], { animate: false });
+                    }
+                }
+            }
+            animasiFrame = requestAnimationFrame(jalankanAnimasiHalus);
+        }
+
+        function toggleLacak() {
+            const btn = document.getElementById('btnLokasi');
+
+            // Jika sudah melacak tapi user habis menggeser peta, fokuskan kembali
+            if (watchId !== null) {
+                autoFollow = true;
+                btn.textContent = "🔵 Mengikuti";
+                if (posSaatIni) {
+                    map.setView([posSaatIni.lat, posSaatIni.lng], 18, { animate: true });
+                }
+                return;
+            }
+
             if (!navigator.geolocation) {
                 alert("Browser tidak mendukung fitur GPS.");
                 return;
             }
 
-            const btn = document.getElementById('btnLokasi');
-
-            // Jika sudah aktif dan tombol diklik lagi, fokuskan layar kembali ke titik biru
-            if (watchId !== null) {
-                if (markerPengguna) {
-                    map.setView(markerPengguna.getLatLng(), 18);
-                }
-                return;
-            }
-
             btn.textContent = "⏳ Mencari GPS...";
+            aktifkanKompas();
 
-            // watchPosition terus memperbarui titik setiap kali HP bergerak
             watchId = navigator.geolocation.watchPosition(
                 (pos) => {
                     const lat = pos.coords.latitude;
                     const lng = pos.coords.longitude;
-                    const akurasi = pos.coords.accuracy;
+                    const akurasi = Math.round(pos.coords.accuracy);
 
-                    btn.textContent = "🔵 Pelacakan Aktif";
-                    btn.classList.add("aktif");
+                    document.getElementById('statusGps').textContent = `Akurasi: ±${akurasi}m`;
+                    
+                    if (autoFollow) {
+                        btn.textContent = "🔵 Mengikuti";
+                        btn.classList.add("aktif");
+                    }
 
                     if (!markerPengguna) {
-                        // Buat titik pertama kali
+                        posSaatIni = { lat, lng };
+                        posTarget = { lat, lng };
+
                         lingkaranAkurasi = L.circle([lat, lng], {
                             radius: akurasi,
                             color: '#2563eb',
                             fillColor: '#3b82f6',
-                            fillOpacity: 0.15,
+                            fillOpacity: 0.12,
                             weight: 1
                         }).addTo(map);
 
-                        markerPengguna = L.circleMarker([lat, lng], {
-                            radius: 8,
-                            color: '#ffffff',
-                            weight: 2,
-                            fillColor: '#2563eb',
-                            fillOpacity: 1
-                        }).addTo(map).bindPopup("<b>Posisi Kamu</b>");
-                    } else {
-                        // Geser posisi titik yang sudah ada tanpa berkedip
-                        markerPengguna.setLatLng([lat, lng]);
-                        lingkaranAkurasi.setLatLng([lat, lng]);
-                        lingkaranAkurasi.setRadius(akurasi);
-                    }
-
-                    // Otomatis arahkan kamera ke posisi pengguna saat pertama kali ditemukan
-                    if (pertamaKali) {
+                        markerPengguna = L.marker([lat, lng], { icon: ikonPengguna, zIndexOffset: 1000 }).addTo(map);
                         map.setView([lat, lng], 18);
-                        pertamaKali = false;
+                        
+                        jalankanAnimasiHalus();
+                    } else {
+                        posTarget = { lat, lng };
+                        lingkaranAkurasi.setRadius(akurasi);
                     }
                 },
                 (err) => {
                     btn.textContent = "📍 Mulai Lacak";
                     btn.classList.remove("aktif");
                     watchId = null;
-                    alert("Gagal melacak GPS. Pastikan izin lokasi aktif dan buka lewat link HTTPS.");
+                    document.getElementById('statusGps').textContent = "GPS: Error/Ditolak";
+                    alert("Pastikan izin lokasi (Precise Location) aktif dan dibuka lewat HTTPS.");
                 },
                 {
                     enableHighAccuracy: true,
                     maximumAge: 0,
-                    timeout: 10000
+                    timeout: 5000
                 }
             );
+        }
+
+        // Sensor kompas agar panah arah langsung berputar tanpa delay GPS
+        function aktifkanKompas() {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                DeviceOrientationEvent.requestPermission()
+                    .then(response => {
+                        if (response === 'granted') {
+                            window.addEventListener('deviceorientation', putarPanah);
+                        }
+                    })
+                    .catch(console.error);
+            } else {
+                window.addEventListener('deviceorientationabsolute', putarPanah);
+                window.addEventListener('deviceorientation', putarPanah);
+            }
+        }
+
+        function putarPanah(event) {
+            const panah = document.getElementById('panahArah');
+            if (!panah) return;
+
+            let arah = null;
+            if (event.webkitCompassHeading) {
+                arah = event.webkitCompassHeading;
+            } else if (event.alpha !== null) {
+                arah = 360 - event.alpha;
+            }
+
+            if (arah !== null) {
+                panah.style.display = 'block';
+                panah.style.transform = `rotate(${arah}deg)`;
+            }
         }
     </script>
 </body>
