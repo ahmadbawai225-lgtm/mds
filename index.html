@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Treasure Hunt Map</title>
 
+    <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
     <style>
@@ -113,6 +114,8 @@
             box-shadow: 0 0 8px rgba(37, 99, 235, 0.6);
             z-index: 2;
         }
+
+        .user-puck-arrow { will-change: transform; }
 
         /* Ikon Harta Karun Custom */
         .treasure-marker {
@@ -232,9 +235,13 @@
         // =====================================================================
         const map = L.map('map', { zoomControl: false }).setView([daftarHartaKarun[0].lat, daftarHartaKarun[0].lng], 19);
 
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 20,
-            attribution: '&copy; OpenStreetMap'
+        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+            maxZoom: 21,
+            maxNativeZoom: 18,
+            keepBuffer: 6,
+            updateWhenZooming: false,
+            updateInterval: 100,
+            attribution: 'Tiles &copy; Esri &mdash; Esri, Maxar, Earthstar Geographics'
         }).addTo(map);
 
         const ikonPetiTutup = L.divIcon({
@@ -278,16 +285,42 @@
         }
 
         // =====================================================================
-        // 3. SISTEM PELACAKAN HALUS & DETEKSI JARAK HARTA KARUN
+        // 3. PELACAKAN: FILTER KALMAN + PREDIKSI GERAK + ANIMASI BERBASIS WAKTU
         // =====================================================================
+        const AKURASI_MAKS_DETEKSI = 30;  // meter; fix yang lebih buruk tidak dipakai untuk membuka peti
+        const MAKS_PREDIKSI_MS = 1500;    // batas ekstrapolasi gerak di antara dua update GPS
+        const TAU_HALUS_MS = 110;         // makin kecil = makin responsif
+
         let markerPengguna = null;
         let lingkaranAkurasi = null;
         let watchId = null;
         let autoFollow = true;
+        let wakeLock = null;
 
-        let posSaatIni = null;
-        let posTarget = null;
-        let animasiFrame = null;
+        let posTampil = null;     // posisi yang digambar
+        let fixTerakhir = null;   // {lat, lng, tPos, tLokal, vLat, vLng} (v = derajat/detik)
+        let frameTerakhir = 0;
+        let waktuLingkaran = 0;
+        let arahTarget = null;
+        let arahTampil = null;
+        let panahEl = null;
+        let loopJalan = false;
+
+        // --- Filter Kalman sederhana: meredam lonjakan GPS tanpa menambah delay berarti
+        const kalman = { variance: -1, lat: 0, lng: 0, ts: 0 };
+        function kalmanProses(lat, lng, akurasi, ts, q) {
+            const acc = Math.max(akurasi, 1);
+            if (kalman.variance < 0) {
+                kalman.lat = lat; kalman.lng = lng; kalman.ts = ts; kalman.variance = acc * acc;
+                return;
+            }
+            const dt = (ts - kalman.ts) / 1000;
+            if (dt > 0) { kalman.variance += dt * q * q; kalman.ts = ts; }
+            const K = kalman.variance / (kalman.variance + acc * acc);
+            kalman.lat += K * (lat - kalman.lat);
+            kalman.lng += K * (lng - kalman.lng);
+            kalman.variance = (1 - K) * kalman.variance;
+        }
 
         map.on('dragstart', () => {
             autoFollow = false;
@@ -307,42 +340,109 @@
             iconAnchor: [18, 18]
         });
 
-        function jalankanAnimasiHalus() {
-            if (posSaatIni && posTarget && markerPengguna) {
-                const faktor = 0.15;
-                const dLat = posTarget.lat - posSaatIni.lat;
-                const dLng = posTarget.lng - posSaatIni.lng;
+        // --- Loop animasi: bergerak ke posisi prediksi, berbasis waktu (bukan per-frame)
+        function loopAnimasi(now) {
+            requestAnimationFrame(loopAnimasi);
+            const dt = Math.min(now - (frameTerakhir || now), 100);
+            frameTerakhir = now;
 
-                if (Math.abs(dLat) > 0.0000001 || Math.abs(dLng) > 0.0000001) {
-                    posSaatIni.lat += dLat * faktor;
-                    posSaatIni.lng += dLng * faktor;
+            if (posTampil && fixTerakhir && markerPengguna) {
+                const umur = Math.min(now - fixTerakhir.tLokal, MAKS_PREDIKSI_MS) / 1000;
+                const tLat = fixTerakhir.lat + fixTerakhir.vLat * umur;
+                const tLng = fixTerakhir.lng + fixTerakhir.vLng * umur;
+                const dLat = tLat - posTampil.lat;
+                const dLng = tLng - posTampil.lng;
 
-                    markerPengguna.setLatLng([posSaatIni.lat, posSaatIni.lng]);
-                    lingkaranAkurasi.setLatLng([posSaatIni.lat, posSaatIni.lng]);
-
-                    if (autoFollow) {
-                        map.panTo([posSaatIni.lat, posSaatIni.lng], { animate: false });
+                if (Math.abs(dLat) > 1e-8 || Math.abs(dLng) > 1e-8) {
+                    const a = 1 - Math.exp(-dt / TAU_HALUS_MS);
+                    posTampil.lat += dLat * a;
+                    posTampil.lng += dLng * a;
+                    const ll = [posTampil.lat, posTampil.lng];
+                    markerPengguna.setLatLng(ll);
+                    if (autoFollow) map.panTo(ll, { animate: false });
+                    if (now - waktuLingkaran > 120) {
+                        lingkaranAkurasi.setLatLng(ll);
+                        waktuLingkaran = now;
                     }
                 }
             }
-            animasiFrame = requestAnimationFrame(jalankanAnimasiHalus);
+
+            // Panah arah: dihaluskan lewat jalur sudut terpendek
+            if (arahTarget !== null && panahEl) {
+                if (arahTampil === null) {
+                    arahTampil = arahTarget;
+                    panahEl.style.display = 'block';
+                }
+                const selisih = ((arahTarget - arahTampil + 540) % 360) - 180;
+                arahTampil = (arahTampil + selisih * (1 - Math.exp(-dt / 90)) + 360) % 360;
+                panahEl.style.transform = `rotate(${arahTampil}deg)`;
+            }
         }
 
-        function cekJarakHartaKarun(userLat, userLng) {
+        function terimaPosisi(pos) {
+            const c = pos.coords;
+            const tPos = pos.timestamp || Date.now();
+            const akurasi = c.accuracy;
+            const speed = (typeof c.speed === 'number' && !isNaN(c.speed)) ? c.speed : null;
+            const q = speed !== null ? Math.min(6, Math.max(1, speed + 1)) : 3;
+            const sebelum = fixTerakhir;
+
+            kalmanProses(c.latitude, c.longitude, akurasi, tPos, q);
+            const lat = kalman.lat, lng = kalman.lng;
+            const cosLat = Math.cos(lat * Math.PI / 180);
+
+            // Kecepatan untuk prediksi gerak (supaya titik tidak "ketinggalan" di belakang)
+            let vLat = 0, vLng = 0;
+            if (speed !== null && typeof c.heading === 'number' && !isNaN(c.heading) && speed > 0.5) {
+                const h = c.heading * Math.PI / 180;
+                vLat = (speed * Math.cos(h)) / 111320;
+                vLng = (speed * Math.sin(h)) / (111320 * cosLat);
+            } else if (sebelum && tPos > sebelum.tPos) {
+                const dtd = (tPos - sebelum.tPos) / 1000;
+                const vl = (lat - sebelum.lat) / dtd;
+                const vg = (lng - sebelum.lng) / dtd;
+                const m = Math.hypot(vl * 111320, vg * 111320 * cosLat);
+                if (m > 0.6 && m < 8) { vLat = vl; vLng = vg; }
+            }
+            fixTerakhir = { lat, lng, tPos, tLokal: performance.now(), vLat, vLng };
+
+            const btn = document.getElementById('btnLokasi');
+            document.getElementById('statusGps').textContent =
+                `Akurasi: ±${Math.round(akurasi)}m` + (akurasi > AKURASI_MAKS_DETEKSI ? ' ⚠️ lemah' : '');
+            if (autoFollow) {
+                btn.textContent = "🔵 Mengikuti";
+                btn.classList.add("aktif");
+            }
+
+            if (!markerPengguna) {
+                posTampil = { lat, lng };
+                lingkaranAkurasi = L.circle([lat, lng], {
+                    radius: akurasi, color: '#2563eb', fillColor: '#3b82f6', fillOpacity: 0.12, weight: 1
+                }).addTo(map);
+                markerPengguna = L.marker([lat, lng], { icon: ikonPengguna, zIndexOffset: 1000 }).addTo(map);
+                panahEl = document.getElementById('panahArah');
+                map.setView([lat, lng], 19);
+                if (!loopJalan) { loopJalan = true; requestAnimationFrame(loopAnimasi); }
+            } else {
+                lingkaranAkurasi.setRadius(akurasi);
+            }
+
+            cekJarakHartaKarun(lat, lng, akurasi);
+        }
+
+        function cekJarakHartaKarun(userLat, userLng, akurasi) {
             let jarakTerdekat = Infinity;
             let namaTerdekat = "";
+            const akurasiCukup = akurasi <= AKURASI_MAKS_DETEKSI;
 
             daftarHartaKarun.forEach((harta) => {
                 if (!harta.ditemukan) {
                     const jarak = map.distance([userLat, userLng], [harta.lat, harta.lng]);
-                    
                     if (jarak < jarakTerdekat) {
                         jarakTerdekat = jarak;
                         namaTerdekat = harta.nama;
                     }
-
-                    // Jika masuk ke dalam radius harta karun
-                    if (jarak <= RADIUS_TEMUKAN_METER) {
+                    if (jarak <= RADIUS_TEMUKAN_METER && akurasiCukup) {
                         harta.ditemukan = true;
                         harta.marker.setIcon(ikonPetiBuka);
                         harta.marker.setPopupContent(`
@@ -378,14 +478,24 @@
             document.getElementById('modalHarta').style.display = 'none';
         }
 
+        // Cegah layar mati (GPS berhenti/lambat saat layar padam)
+        async function kunciLayar() {
+            try {
+                if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen');
+            } catch (e) { /* tidak didukung / ditolak */ }
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && watchId !== null) kunciLayar();
+        });
+
         function toggleLacak() {
             const btn = document.getElementById('btnLokasi');
 
             if (watchId !== null) {
                 autoFollow = true;
                 btn.textContent = "🔵 Mengikuti";
-                if (posSaatIni) {
-                    map.setView([posSaatIni.lat, posSaatIni.lng], 19, { animate: true });
+                if (posTampil) {
+                    map.setView([posTampil.lat, posTampil.lng], Math.max(map.getZoom(), 18), { animate: true });
                 }
                 return;
             }
@@ -397,88 +507,55 @@
 
             btn.textContent = "⏳ Mencari GPS...";
             aktifkanKompas();
+            kunciLayar();
 
             watchId = navigator.geolocation.watchPosition(
-                (pos) => {
-                    const lat = pos.coords.latitude;
-                    const lng = pos.coords.longitude;
-                    const akurasi = Math.round(pos.coords.accuracy);
-
-                    document.getElementById('statusGps').textContent = `Akurasi: ±${akurasi}m`;
-                    
-                    if (autoFollow) {
-                        btn.textContent = "🔵 Mengikuti";
-                        btn.classList.add("aktif");
-                    }
-
-                    if (!markerPengguna) {
-                        posSaatIni = { lat, lng };
-                        posTarget = { lat, lng };
-
-                        lingkaranAkurasi = L.circle([lat, lng], {
-                            radius: akurasi,
-                            color: '#2563eb',
-                            fillColor: '#3b82f6',
-                            fillOpacity: 0.12,
-                            weight: 1
-                        }).addTo(map);
-
-                        markerPengguna = L.marker([lat, lng], { icon: ikonPengguna, zIndexOffset: 1000 }).addTo(map);
-                        map.setView([lat, lng], 19);
-                        
-                        jalankanAnimasiHalus();
-                    } else {
-                        posTarget = { lat, lng };
-                        lingkaranAkurasi.setRadius(akurasi);
-                    }
-
-                    cekJarakHartaKarun(lat, lng);
-                },
+                terimaPosisi,
                 (err) => {
-                    btn.textContent = "📍 Mulai Lacak";
-                    btn.classList.remove("aktif");
-                    watchId = null;
-                    document.getElementById('statusGps').textContent = "GPS: Error/Ditolak";
-                    alert("Pastikan izin lokasi (Precise Location) aktif dan dibuka lewat HTTPS.");
+                    if (err.code === 1) { // izin ditolak
+                        navigator.geolocation.clearWatch(watchId);
+                        watchId = null;
+                        btn.textContent = "📍 Mulai Lacak";
+                        btn.classList.remove("aktif");
+                        document.getElementById('statusGps').textContent = "GPS: Izin ditolak";
+                        alert("Aktifkan izin lokasi (Precise Location) dan buka lewat HTTPS.");
+                    } else { // timeout / sinyal lemah: tetap lanjut, jangan hentikan pelacakan
+                        document.getElementById('statusGps').textContent = "GPS: sinyal lemah, mencari...";
+                    }
                 },
-                {
-                    enableHighAccuracy: true,
-                    maximumAge: 0,
-                    timeout: 5000
-                }
+                { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
             );
         }
 
+        // --- Kompas: pakai sensor absolut saja agar arah tidak melenceng
         function aktifkanKompas() {
-            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+            const pasang = () => {
+                if ('ondeviceorientationabsolute' in window) {
+                    window.addEventListener('deviceorientationabsolute', putarPanah, true);
+                } else {
+                    window.addEventListener('deviceorientation', putarPanah, true);
+                }
+            };
+            if (typeof DeviceOrientationEvent !== 'undefined' &&
+                typeof DeviceOrientationEvent.requestPermission === 'function') {
                 DeviceOrientationEvent.requestPermission()
-                    .then(response => {
-                        if (response === 'granted') {
-                            window.addEventListener('deviceorientation', putarPanah);
-                        }
-                    })
+                    .then(r => { if (r === 'granted') pasang(); })
                     .catch(console.error);
             } else {
-                window.addEventListener('deviceorientationabsolute', putarPanah);
-                window.addEventListener('deviceorientation', putarPanah);
+                pasang();
             }
         }
 
         function putarPanah(event) {
-            const panah = document.getElementById('panahArah');
-            if (!panah) return;
-
             let arah = null;
-            if (event.webkitCompassHeading) {
+            if (typeof event.webkitCompassHeading === 'number') {
                 arah = event.webkitCompassHeading;
-            } else if (event.alpha !== null) {
+            } else if (event.alpha !== null && (event.absolute || event.type === 'deviceorientationabsolute')) {
                 arah = 360 - event.alpha;
             }
-
-            if (arah !== null) {
-                panah.style.display = 'block';
-                panah.style.transform = `rotate(${arah}deg)`;
-            }
+            if (arah === null) return;
+            const sudutLayar = (screen.orientation && screen.orientation.angle) || 0;
+            arahTarget = (arah + sudutLayar + 360) % 360;
         }
     </script>
 </body>
