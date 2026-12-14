@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Peta Harta Karun - GPS & Sensor Langkah</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    /* Efek denyut radar biru ala Google Maps */
+    @keyframes pulseRing {
+      0% { transform: scale(0.7); opacity: 0.85; }
+      75% { transform: scale(2.4); opacity: 0; }
+      100% { transform: scale(2.4); opacity: 0; }
+    }
+    .gps-pulse {
+      transform-origin: center;
+      transform-box: fill-box;
+      animation: pulseRing 2s infinite ease-out;
+    }
+
+    /* Animasi garis rute */
+    @keyframes dashMove {
+      to { stroke-dashoffset: -12; }
+    }
+    .route-animated {
+      animation: dashMove 1.2s linear infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 min-h-screen flex flex-col items-center justify-center p-3 text-slate-800">
+
+  <div class="w-full max-w-xl bg-white rounded-3xl shadow-2xl overflow-hidden border border-slate-200">
+    <!-- Header Status Sensor & GPS -->
+    <div class="p-4 bg-gradient-to-r from-blue-600 to-indigo-600 text-white flex items-center justify-between gap-2">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="liveDot" class="w-2.5 h-2.5 rounded-full bg-amber-300 inline-block"></span>
+          <h2 class="font-bold text-base leading-tight">Navigasi Harta Karun</h2>
+        </div>
+        <p id="statusText" class="text-xs text-blue-100 mt-0.5">Tekan "Aktifkan GPS & Sensor" untuk mulai berjalan</p>
+      </div>
+      <button id="btnSensor" onclick="aktifkanSensor()"
+        class="bg-white text-blue-700 font-bold text-xs px-3.5 py-2 rounded-full shadow hover:bg-blue-50 active:scale-95 transition shrink-0">
+        📡 Aktifkan GPS & Sensor
+      </button>
+    </div>
+
+    <!-- Area Peta + Overlay Titik Biru Google Maps -->
+    <div id="mapContainer" class="relative w-full select-none bg-slate-100 min-h-[340px] flex items-center justify-center overflow-hidden">
+      <div id="placeholderPeta" class="text-center p-8 text-slate-400">
+        <p class="text-sm font-semibold">Gambar Peta Belum Dipasang</p>
+        <p class="text-xs mt-1">Pilih gambar peta di bawah untuk uji coba langsung, atau tempelkan gambar Anda ke tag <code>&lt;img id="petaImg"&gt;</code>.</p>
+      </div>
+
+      <img
+        id="petaImg"
+        src=""
+        alt="Peta Harta Karun"
+        class="w-full h-auto hidden"
+      />
+
+      <!-- Lapisan SVG Navigasi (Koordinat 0 - 100) -->
+      <svg id="navSvg" viewBox="0 0 100 100" preserveAspectRatio="none"
+           class="absolute inset-0 w-full h-full pointer-events-none">
+        <defs>
+          <!-- Gradasi sorot kerucut kompas ala Google Maps -->
+          <radialGradient id="beamGrad" cx="50%" cy="100%" r="100%">
+            <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.55" />
+            <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
+          </radialGradient>
+        </defs>
+
+        <!-- Jalur Outline Putih -->
+        <path id="jalurBg"
+          d="M 18 82 L 18 62 L 45 62 L 45 40 L 74 40 L 74 22"
+          fill="none"
+          stroke="#ffffff"
+          stroke-width="2.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          opacity="0.9"
+        />
+
+        <!-- Jalur Biru Aktif -->
+        <path id="jalurRute"
+          d="M 18 82 L 18 62 L 45 62 L 45 40 L 74 40 L 74 22"
+          fill="none"
+          stroke="#2563eb"
+          stroke-width="1.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-dasharray="2.5 2"
+          class="route-animated"
+        />
+
+        <!-- Pin Tujuan Harta Karun -->
+        <g id="pinFinish" transform="translate(74, 22)">
+          <circle r="3.4" fill="#f59e0b" stroke="#ffffff" stroke-width="0.8" />
+          <text y="1.2" text-anchor="middle" font-size="3.6">🏆</text>
+        </g>
+
+        <!-- Titik Biru GPS + Sorot Kompas Ala Google Maps -->
+        <g id="playerMarker" transform="translate(18, 82)">
+          <!-- Sorot Arah Kompas (berputar sesuai arah hadap HP) -->
+          <g id="compassBeam" transform="rotate(0)">
+            <path d="M 0 0 L -8 -16 A 18 18 0 0 1 8 -16 Z" fill="url(#beamGrad)" />
+          </g>
+
+          <!-- Lingkaran Radar Denyut -->
+          <circle r="3.8" fill="#3b82f6" class="gps-pulse" />
+
+          <!-- Titik Biru Utama dengan Border Putih Tebal -->
+          <circle r="2.5" fill="#2563eb" stroke="#ffffff" stroke-width="0.9" />
+        </g>
+      </svg>
+    </div>
+
+    <!-- Panel Informasi Langkah, Arah Kompas & Kontrol -->
+    <div class="p-4 bg-slate-50 border-t border-slate-200 space-y-3">
+      <!-- Progress Bar ke Harta Karun -->
+      <div>
+        <div class="flex justify-between text-xs font-semibold text-slate-600 mb-1">
+          <span>Start</span>
+          <span id="persenText" class="text-blue-600">0% menuju Harta Karun</span>
+          <span>Finish</span>
+        </div>
+        <div class="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
+          <div id="progressBar" class="bg-blue-600 h-full w-0 transition-all duration-200"></div>
+        </div>
+      </div>
+
+      <!-- Indikator Sensor Real-Time -->
+      <div class="grid grid-cols-3 gap-2 text-center bg-white p-2.5 rounded-2xl border border-slate-200 text-xs">
+        <div>
+          <span class="text-slate-400 block text-[11px]">Langkah</span>
+          <strong id="stepCount" class="text-slate-800 text-sm">0</strong>
+        </div>
+        <div class="border-x border-slate-100">
+          <span class="text-slate-400 block text-[11px]">Arah Kompas</span>
+          <strong id="headingText" class="text-slate-800 text-sm">0° U</strong>
+        </div>
+        <div>
+          <span class="text-slate-400 block text-[11px]">Sinyal GPS</span>
+          <strong id="gpsStatus" class="text-amber-600 text-sm">Menunggu</strong>
+        </div>
+      </div>
+
+      <!-- Tombol Bantu: Kalibrasi Maju/Mundur Halus + Pilih Gambar -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+        <label class="cursor-pointer bg-blue-100 hover:bg-blue-200 text-blue-900 font-semibold px-3 py-1.5 rounded-lg transition">
+          📂 Pilih Gambar Peta
+          <input type="file" accept="image/*" onchange="muatGambarLokal(event)" class="hidden" />
+        </label>
+
+        <div class="flex items-center gap-1.5">
+          <button onclick="geserManual(-0.05)" class="bg-slate-200 hover:bg-slate-300 px-2.5 py-1.5 rounded-lg font-semibold" title="Mundur sedikit">◀</button>
+          <button onclick="geserManual(0.05)" class="bg-slate-200 hover:bg-slate-300 px-2.5 py-1.5 rounded-lg font-semibold" title="Maju 1 langkah simulasi">👣 Simulasi Langkah</button>
+          <button onclick="resetPosisi()" class="bg-rose-100 hover:bg-rose-200 text-rose-700 px-2.5 py-1.5 rounded-lg font-semibold">Reset</button>
+        </div>
+      </div>
+
+      <p id="coordInfo" class="text-[11px] text-slate-400 text-center font-mono">
+        Tips: Klik titik lorong di peta untuk melihat koordinat X Y jalur
+      </p>
+    </div>
+  </div>
+
+  <script>
+    const jalur = document.getElementById('jalurRute');
+    const player = document.getElementById('playerMarker');
+    const compassBeam = document.getElementById('compassBeam');
+    const progressBar = document.getElementById('progressBar');
+    const persenText = document.getElementById('persenText');
+    const statusText = document.getElementById('statusText');
+    const stepCountEl = document.getElementById('stepCount');
+    const headingTextEl = document.getElementById('headingText');
+    const gpsStatusEl = document.getElementById('gpsStatus');
+    const liveDot = document.getElementById('liveDot');
+    const petaImg = document.getElementById('petaImg');
+    const placeholderPeta = document.getElementById('placeholderPeta');
+    const coordInfo = document.getElementById('coordInfo');
+
+    // Pengaturan jarak total jalur dalam dunia nyata (meter)
+    // Ubah angka ini sesuai perkiraan panjang lorong dari Start ke Harta Karun (misal: 40 meter)
+    const TOTAL_JARAK_TOKO_METER = 40;
+    const PANJANG_PER_LANGKAH_METER = 0.65;
+
+    let progresRasio = 0; // 0.0 (Start) sampai 1.0 (Harta Karun)
+    let jumlahLangkah = 0;
+    let lastStepTime = 0;
+    let gpsStartPos = null;
+    let sensorAktif = false;
+
+    function muatGambarLokal(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        petaImg.src = e.target.result;
+        petaImg.classList.remove('hidden');
+        placeholderPeta.classList.add('hidden');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function updateTampilanPeta(rasioBaru) {
+      progresRasio = Math.max(0, Math.min(1, rasioBaru));
+      const totalPanjangSvg = jalur.getTotalLength();
+      const titik = jalur.getPointAtLength(progresRasio * totalPanjangSvg);
+
+      player.setAttribute('transform', `translate(${titik.x}, ${titik.y})`);
+
+      const persen = Math.round(progresRasio * 100);
+      progressBar.style.width = persen + '%';
+      persenText.textContent = persen >= 100
+        ? '🎉 Tiba di Harta Karun!'
+        : `${persen}% menuju Harta Karun`;
+
+      if (persen >= 100) {
+        statusText.textContent = 'Selamat! Anda menemukan lokasi Harta Karun!';
+      }
+    }
+
+    function geserManual(deltaRasio) {
+      if (deltaRasio > 0) {
+        jumlahLangkah++;
+        stepCountEl.textContent = jumlahLangkah;
+      }
+      updateTampilanPeta(progresRasio + deltaRasio);
+    }
+
+    function resetPosisi() {
+      jumlahLangkah = 0;
+      gpsStartPos = null;
+      stepCountEl.textContent = '0';
+      updateTampilanPeta(0);
+      statusText.textContent = sensorAktif ? 'Berjalanlah untuk menggerakkan titik biru...' : 'Posisi di-reset ke Start';
+    }
+
+    // Hitung jarak 2 titik GPS (Haversine formula dalam meter)
+    function hitungJarakMeter(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    async function aktifkanSensor() {
+      // 1. Minta izin Sensor Kompas / Orientasi (Wajib klik tombol untuk iOS Safari)
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm === 'granted') {
+            window.addEventListener('deviceorientation', handleKompas);
+          }
+        } catch (err) {
+          console.warn('Izin kompas ditolak:', err);
+        }
+      } else {
+        window.addEventListener('deviceorientationabsolute', handleKompas);
+        window.addEventListener('deviceorientation', handleKompas);
+      }
+
+      // 2. Minta izin Sensor Gerak / Langkah Kaki (Pedometer)
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const permMotion = await DeviceMotionEvent.requestPermission();
+          if (permMotion === 'granted') {
+            window.addEventListener('devicemotion', handleLangkahKaki);
+          }
+        } catch (err) {
+          console.warn('Izin sensor gerak ditolak:', err);
+        }
+      } else {
+        window.addEventListener('devicemotion', handleLangkahKaki);
+      }
+
+      // 3. Aktifkan GPS Live (watchPosition)
+      if ('geolocation' in navigator) {
+        gpsStatusEl.textContent = 'Mencari...';
+        navigator.geolocation.watchPosition(
+          (pos) => {
+            gpsStatusEl.textContent = `Aktif (±${Math.round(pos.coords.accuracy)}m)`;
+            gpsStatusEl.className = 'text-emerald-600 text-sm';
+
+            if (!gpsStartPos) {
+              gpsStartPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+            } else {
+              const jarakGps = hitungJarakMeter(
+                gpsStartPos.lat, gpsStartPos.lon,
+                pos.coords.latitude, pos.coords.longitude
+              );
+              // Gabungkan pergerakan GPS jika akurat (< 25m)
+              if (pos.coords.accuracy <= 25 && jarakGps > 1.5) {
+                const rasioGps = jarakGps / TOTAL_JARAK_TOKO_METER;
+                if (rasioGps > progresRasio) {
+                  updateTampilanPeta(rasioGps);
+                }
+              }
+            }
+          },
+          () => {
+            gpsStatusEl.textContent = 'Mode Sensor';
+            gpsStatusEl.className = 'text-blue-600 text-sm';
+          },
+          { enableHighAccuracy: true, maximumAge: 1000, timeout: 5000 }
+        );
+      }
+
+      sensorAktif = true;
+      liveDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping inline-block';
+      statusText.textContent = 'Sensor aktif! Silakan berjalan menuju Harta Karun';
+    }
+
+    // Putar sorot kerucut biru sesuai arah hadap HP
+    function handleKompas(event) {
+      let heading = event.webkitCompassHeading || (event.alpha ? 360 - event.alpha : 0);
+      heading = Math.round(heading);
+      compassBeam.setAttribute('transform', `rotate(${heading})`);
+
+      const arah = ['U', 'TL', 'T', 'TG', 'S', 'BD', 'B', 'BL'];
+      const indeks = Math.round(heading / 45) % 8;
+      headingTextEl.textContent = `${heading}° ${arah[indeks]}`;
+    }
+
+    // Deteksi ayunan langkah kaki dari sensor akselerometer HP
+    function handleLangkahKaki(event) {
+      const acc = event.accelerationIncludingGravity;
+      if (!acc) return;
+
+      const totalGaya = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+      const sekarang = Date.now();
+
+      // Ambang batas hentakan langkah kaki normal (sekitar 12.2 - 13.5 m/s^2)
+      if (totalGaya > 12.6 && sekarang - lastStepTime > 450) {
+        lastStepTime = sekarang;
+        jumlahLangkah++;
+        stepCountEl.textContent = jumlahLangkah;
+
+        const jarakTempuh = jumlahLangkah * PANJANG_PER_LANGKAH_METER;
+        const rasioBaru = jarakTempuh / TOTAL_JARAK_TOKO_METER;
+        if (rasioBaru > progresRasio) {
+          updateTampilanPeta(rasioBaru);
+        }
+      }
+    }
+
+    // Inisialisasi posisi Start
+    updateTampilanPeta(0);
+
+    // Bantu cek koordinat jalur saat peta diklik
+    document.getElementById('mapContainer').addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const x = (((e.clientX - rect.left) / rect.width) * 100).toFixed(1);
+      const y = (((e.clientY - rect.top) / rect.height) * 100).toFixed(1);
+      coordInfo.textContent = `Koordinat titik diklik: L ${x} ${y}`;
+    });
+  </script>
+</body>
+</html>
