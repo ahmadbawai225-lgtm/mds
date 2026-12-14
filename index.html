@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Matahari Promo Explorer — Info Hadiah & Peta Map Fantasi</title>
+    <title>Matahari Promo Explorer — Info Hadiah & Peta Map</title>
     
     <!-- Tailwind CSS & Google Fonts -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -66,7 +66,7 @@
         }
 
         /* =========================================================
-           STYLE SISTEM PETA FANTASI HYBRID (JALAN ASLI + ORNAMEN FANTASI)
+           STYLE SISTEM PETA LEAFLET & SENSOR FUSION ZERO-LAG
            ========================================================= */
         #map-wrapper {
             position: relative;
@@ -75,73 +75,21 @@
             min-height: 440px;
             border-radius: 1.25rem;
             overflow: hidden;
-            border: 3px solid #D97706;
-            box-shadow: 0 10px 25px rgba(180, 83, 9, 0.2), inset 0 0 24px rgba(120, 53, 15, 0.35);
-            background: #88C96B;
+            border: 1px solid #E2E8F0;
+            box-shadow: inset 0 2px 6px rgba(0,0,0,0.06);
         }
 
         #map {
             width: 100%;
             height: 100%;
             z-index: 1;
-            background: #88C96B;
-        }
-
-        /* Layer Jalan & Nama Jalan Asli dari OpenStreetMap yang dipadukan secara visual */
-        .fantasy-osm-roads {
-            mix-blend-mode: multiply;
-            filter: sepia(0.28) saturate(1.45) contrast(1.18) brightness(0.98);
-        }
-
-        /* Bingkai Vignette Hangat ala Peta Petualangan */
-        .fantasy-vignette {
-            position: absolute;
-            inset: 0;
-            pointer-events: none;
-            z-index: 500;
-            box-shadow: inset 0 0 36px rgba(92, 45, 12, 0.42);
-            border-radius: 1rem;
-        }
-
-        /* Kompas Hias Sudut Kanan Atas */
-        .fantasy-compass {
-            position: absolute;
-            top: 12px;
-            right: 12px;
-            z-index: 600;
-            width: 52px;
-            height: 52px;
-            pointer-events: none;
-            filter: drop-shadow(0 3px 6px rgba(0,0,0,0.28));
-            animation: slowFloat 4s ease-in-out infinite;
-        }
-
-        @keyframes slowFloat {
-            0%, 100% { transform: translateY(0px); }
-            50% { transform: translateY(-3px); }
-        }
-
-        /* Label Wilayah Fantasi di Peta */
-        .fantasy-region-label {
-            background: rgba(254, 243, 199, 0.92);
-            border: 1.5px solid #B45309;
-            color: #78350F;
-            font-weight: 800;
-            font-size: 10px;
-            padding: 2px 8px;
-            border-radius: 999px;
-            white-space: nowrap;
-            box-shadow: 0 2px 6px rgba(120, 53, 15, 0.25);
-            letter-spacing: 0.03em;
-            text-transform: uppercase;
-            pointer-events: none;
         }
 
         /* Ikon Titik Pengguna dengan Panah Arah Kompas & Pulse */
         .user-puck-container {
             position: relative;
-            width: 44px;
-            height: 44px;
+            width: 40px;
+            height: 40px;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -149,54 +97,67 @@
         }
         .user-puck-pulse {
             position: absolute;
-            width: 36px;
-            height: 36px;
-            background: rgba(37, 99, 235, 0.35);
+            width: 32px;
+            height: 32px;
+            background: rgba(37, 99, 235, 0.28);
             border-radius: 50%;
             animation: pulseRing 1.8s infinite ease-out;
         }
         @keyframes pulseRing {
             0% { transform: scale(0.6); opacity: 0.9; }
-            100% { transform: scale(1.6); opacity: 0; }
+            100% { transform: scale(1.5); opacity: 0; }
         }
         .user-puck-arrow {
             position: absolute;
-            top: -1px;
+            top: 0;
             width: 0;
             height: 0;
-            border-left: 9px solid transparent;
-            border-right: 9px solid transparent;
-            border-bottom: 14px solid #1D4ED8;
-            transform-origin: 50% 22px;
+            border-left: 8px solid transparent;
+            border-right: 8px solid transparent;
+            border-bottom: 13px solid #2563eb;
+            transform-origin: 50% 20px;
             display: none;
             will-change: transform;
-            filter: drop-shadow(0 1px 2px rgba(255,255,255,0.8));
         }
         .user-puck-dot {
-            width: 18px;
-            height: 18px;
-            background: radial-gradient(circle at 35% 35%, #60A5FA, #1D4ED8);
-            border: 3px solid #FEF3C7;
+            width: 16px;
+            height: 16px;
+            background: #2563eb;
+            border: 3px solid #ffffff;
             border-radius: 50%;
-            box-shadow: 0 0 12px rgba(37, 99, 235, 0.9);
+            box-shadow: 0 0 10px rgba(37, 99, 235, 0.8);
             z-index: 2;
         }
 
         /* Ikon Peti Harta Karun */
         .treasure-marker {
-            font-size: 32px;
+            font-size: 28px;
             line-height: 1;
-            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.45));
+            filter: drop-shadow(0 3px 5px rgba(0,0,0,0.35));
             transition: transform 0.2s;
-            animation: bounceTreasure 2s infinite ease-in-out;
-        }
-        @keyframes bounceTreasure {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-4px); }
         }
         .treasure-marker.found {
-            animation: none;
-            filter: drop-shadow(0 2px 5px rgba(16,185,129,0.6));
+            filter: grayscale(0.2) drop-shadow(0 2px 4px rgba(16,185,129,0.5));
+        }
+
+        /* Banner Navigasi Suara Real-Time (Ala Google Maps Turn-by-Turn) */
+        .nav-voice-banner {
+            position: absolute;
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 1000;
+            background: linear-gradient(135deg, #065F46 0%, #047857 100%);
+            color: #ffffff;
+            border-radius: 16px;
+            padding: 10px 14px;
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            box-shadow: 0 8px 20px rgba(4, 120, 87, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            animation: fadeSlideIn 0.25s ease-out;
         }
 
         /* Modal Notifikasi Harta Karun Ditemukan */
@@ -295,7 +256,7 @@
                             Jelajahi Toko &amp; Raih Hadiah Langsung!
                         </h2>
                         <p class="text-xs sm:text-sm text-red-50/90 leading-relaxed mb-4">
-                            Ikuti rute petualangan di dalam store Matahari menggunakan <strong>GPS Live Map</strong> hingga menemukan titik harta karun.
+                            Ikuti rute petualangan di dalam store Matahari menggunakan <strong>GPS Live Map + Pemandu Suara</strong> hingga menemukan titik harta karun.
                         </p>
                         <div class="inline-flex items-center gap-2 text-[11px] font-semibold bg-black/20 px-3 py-1.5 rounded-xl border border-white/15">
                             <span>📍 Berlaku di Qmall Banjarbaru</span>
@@ -352,7 +313,7 @@
                             <div>
                                 <h4 class="text-sm font-bold text-slate-900">Buka Tab Peta Map</h4>
                                 <p class="text-xs text-slate-600 leading-relaxed">
-                                    Tekan tombol <strong>Mulai Lacak</strong> dan izinkan akses lokasi GPS serta sensor gerak pada perangkatmu.
+                                    Tekan tombol <strong>Mulai Lacak</strong> dan izinkan akses lokasi GPS, sensor gerak, serta suara navigasi.
                                 </p>
                             </div>
                         </div>
@@ -362,9 +323,9 @@
                                 2
                             </div>
                             <div>
-                                <h4 class="text-sm font-bold text-slate-900">Ikuti Rute GPS &amp; Langkah</h4>
+                                <h4 class="text-sm font-bold text-slate-900">Ikuti Rute GPS &amp; Pemandu Suara</h4>
                                 <p class="text-xs text-slate-600 leading-relaxed">
-                                    Telusuri area store mendekati ikon <strong>Peti Harta Karun (💰)</strong> di peta hingga masuk radius deteksi.
+                                    Dengarkan arahan suara (belok kanan, belok kiri, jalan lurus) mendekati ikon <strong>Peti Harta Karun (💰)</strong> hingga masuk radius deteksi.
                                 </p>
                             </div>
                         </div>
@@ -395,44 +356,63 @@
 
             </section>
 
-            <!-- TAB 2: PETA MAP INTERAKTIF (FANTASI HYBRID + STRUKTUR JALAN ASLI + SENSOR FUSION) -->
+            <!-- TAB 2: PETA MAP INTERAKTIF (ZERO-LAG SENSOR FUSION + KALMAN FILTER + VOICE NAVIGATION) -->
             <section id="panel-menu-2" class="space-y-3">
 
                 <div class="bg-white rounded-3xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
                     
-                    <!-- Banner Status Harta Karun -->
-                    <div class="flex items-center justify-between bg-amber-50/70 border border-amber-200/80 rounded-2xl px-3.5 py-2.5">
-                        <div>
+                    <!-- Banner Status Harta Karun + Tombol Mute/Unmute Suara Navigasi -->
+                    <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200/80 rounded-2xl px-3.5 py-2.5">
+                        <div class="min-w-0 flex-1">
                             <div class="text-xs sm:text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                                 <span>🏴‍☠️ Misi Treasure Hunt</span>
                             </div>
-                            <div id="infoJarak" class="text-[11px] sm:text-xs font-medium text-slate-600 mt-0.5">
+                            <div id="infoJarak" class="text-[11px] sm:text-xs font-medium text-slate-600 mt-0.5 truncate">
                                 Dekati peti harta karun di peta!
                             </div>
                         </div>
-                        <div id="badgeSkor" class="bg-amber-100 text-amber-800 font-extrabold text-xs px-3 py-1.5 rounded-full border border-amber-300 shrink-0">
-                            0 / 2
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                id="btnSuara"
+                                onclick="toggleSuaraNavigasi()"
+                                title="Aktif/Matikan Pemandu Suara"
+                                class="w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center text-sm cursor-pointer active:scale-95 transition-all">
+                                🔊
+                            </button>
+                            <div id="badgeSkor" class="bg-amber-100 text-amber-800 font-extrabold text-xs px-3 py-1.5 rounded-full border border-amber-300">
+                                0 / 2
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Kontainer Peta Fantasi Hybrid -->
+                    <!-- Kontainer Peta Leaflet -->
                     <div id="map-wrapper">
-                        <div id="map"></div>
-                        <div class="fantasy-vignette"></div>
-
-                        <!-- Kompas Petualang -->
-                        <div class="fantasy-compass" aria-hidden="true">
-                            <svg viewBox="0 0 100 100" width="52" height="52">
-                                <circle cx="50" cy="50" r="45" fill="#FEF3C7" stroke="#92400E" stroke-width="5"/>
-                                <circle cx="50" cy="50" r="38" fill="none" stroke="#D97706" stroke-width="1.5" stroke-dasharray="3 3"/>
-                                <polygon points="50,12 58,46 50,50 42,46" fill="#DC2626"/>
-                                <polygon points="50,88 58,54 50,50 42,54" fill="#78350F"/>
-                                <polygon points="12,50 46,42 50,50 46,58" fill="#B45309"/>
-                                <polygon points="88,50 54,42 50,50 54,58" fill="#B45309"/>
-                                <circle cx="50" cy="50" r="6" fill="#FBBF24" stroke="#78350F" stroke-width="2"/>
-                                <text x="50" y="25" font-size="11" font-weight="900" fill="#78350F" text-anchor="middle" font-family="sans-serif">U</text>
-                            </svg>
+                        <!-- Banner Instruksi Belok Real-Time (Turn-by-Turn) -->
+                        <div id="navVoiceBanner" class="nav-voice-banner">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div id="navIconArah" class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center text-xl font-extrabold shrink-0">
+                                    ⬆️
+                                </div>
+                                <div class="min-w-0">
+                                    <div id="navTeksUtama" class="text-xs sm:text-sm font-extrabold leading-tight truncate">
+                                        Jalan lurus ke depan
+                                    </div>
+                                    <div id="navSubTeks" class="text-[11px] text-emerald-100 font-medium truncate">
+                                        Menuju Harta Karun #1
+                                    </div>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onclick="ulangSuaraSekarang()"
+                                title="Ulangi instruksi suara"
+                                class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white text-[11px] font-bold shrink-0 cursor-pointer">
+                                Ulangi
+                            </button>
                         </div>
+
+                        <div id="map"></div>
 
                         <!-- Tombol & Status GPS + Sensor Melayang di Bawah Peta -->
                         <div class="absolute bottom-3 left-3 right-3 z-[1000] flex items-center justify-between gap-2 pointer-events-none">
@@ -450,7 +430,7 @@
                     </div>
 
                     <p class="text-[11px] text-slate-500 text-center font-medium">
-                        Didukung <strong>Sensor Fusion (GPS + Akselerometer + Kompas)</strong> untuk pelacakan instan tanpa jeda di dalam gedung.
+                        Didukung <strong>Sensor Fusion (GPS + Akselerometer + Kompas)</strong> &amp; <strong>Pemandu Suara Belok Otomatis</strong>.
                     </p>
                 </div>
 
@@ -532,248 +512,18 @@
         const RADIUS_TEMUKAN_METER = 12;
 
         // =====================================================================
-        // 3. INISIALISASI PETA FANTASI HYBRID (JALAN ASLI + ORNAMEN DUNIA FANTASI)
+        // 3. INISIALISASI PETA & IKON HARTA KARUN
         // =====================================================================
         const map = L.map('map', {
             zoomControl: false,
             inertia: false // Matikan inersia agar kamera terkunci presisi tanpa delay
         }).setView([daftarHartaKarun[0].lat, daftarHartaKarun[0].lng], 19);
 
-        // LAPISAN 1 (DASAR): Kanvas Lembah Hijau, Kontur Bukit & Sawah Terasering
-        const FantasyTerrainLayer = L.GridLayer.extend({
-            createTile: function (coords) {
-                const tile = document.createElement('canvas');
-                const size = this.getTileSize();
-                tile.width = size.x;
-                tile.height = size.y;
-                const ctx = tile.getContext('2d');
-
-                const seedBase = (coords.x * 374761393 + coords.y * 668265263 + coords.z * 1442695041) | 0;
-                let s = seedBase;
-                const rand = () => {
-                    s = (s ^ (s << 13)) | 0;
-                    s = (s ^ (s >> 17)) | 0;
-                    s = (s ^ (s << 5)) | 0;
-                    return ((s >>> 0) % 10000) / 10000;
-                };
-
-                // Dasar Lembah Padang Rumput Cerah agar jalan & nama jalan tetap kontras terbaca
-                const grad = ctx.createLinearGradient(0, 0, size.x, size.y);
-                grad.addColorStop(0, '#A3DF7D');
-                grad.addColorStop(0.5, '#95D56E');
-                grad.addColorStop(1, '#86C960');
-                ctx.fillStyle = grad;
-                ctx.fillRect(0, 0, size.x, size.y);
-
-                // Kontur Lembah & Perbukitan Lembut
-                for (let i = 0; i < 4; i++) {
-                    const cx = rand() * size.x;
-                    const cy = rand() * size.y;
-                    const r = 45 + rand() * 75;
-                    const hillGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-                    hillGrad.addColorStop(0, rand() > 0.5 ? 'rgba(220, 252, 180, 0.42)' : 'rgba(101, 163, 13, 0.18)');
-                    hillGrad.addColorStop(1, 'rgba(149, 213, 110, 0)');
-                    ctx.fillStyle = hillGrad;
-                    ctx.beginPath();
-                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                    ctx.fill();
-                }
-
-                // Petak Sawah Terasering Lembut di latar belakang
-                if (((Math.abs(coords.x + coords.y)) % 2) === 0) {
-                    const sx = 28 + rand() * 80;
-                    const sy = 28 + rand() * 80;
-                    const sw = 80 + rand() * 40;
-                    const sh = 60 + rand() * 30;
-
-                    ctx.save();
-                    ctx.translate(sx + sw / 2, sy + sh / 2);
-                    ctx.rotate((rand() - 0.5) * 0.3);
-                    ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
-
-                    ctx.fillStyle = 'rgba(190, 242, 100, 0.72)';
-                    ctx.strokeStyle = 'rgba(101, 163, 13, 0.55)';
-                    ctx.lineWidth = 1.8;
-                    ctx.beginPath();
-                    ctx.roundRect(sx, sy, sw, sh, 10);
-                    ctx.fill();
-                    ctx.stroke();
-
-                    ctx.strokeStyle = 'rgba(234, 179, 8, 0.45)';
-                    ctx.lineWidth = 1.2;
-                    for (let row = sy + 10; row < sy + sh - 6; row += 10) {
-                        ctx.beginPath();
-                        ctx.moveTo(sx + 6, row);
-                        ctx.lineTo(sx + sw - 6, row);
-                        ctx.stroke();
-                    }
-                    ctx.restore();
-                }
-
-                // Tekstur Rumput & Bunga Liar Kecil
-                for (let i = 0; i < 18; i++) {
-                    const gx = rand() * size.x;
-                    const gy = rand() * size.y;
-                    ctx.strokeStyle = 'rgba(77, 139, 58, 0.55)';
-                    ctx.lineWidth = 1.2;
-                    ctx.beginPath();
-                    ctx.moveTo(gx, gy);
-                    ctx.lineTo(gx - 2, gy - 4);
-                    ctx.moveTo(gx, gy);
-                    ctx.lineTo(gx + 2, gy - 4);
-                    ctx.stroke();
-                }
-
-                return tile;
-            }
-        });
-
-        new FantasyTerrainLayer({ maxZoom: 21, zIndex: 1 }).addTo(map);
-
-        // LAPISAN 2 (TENGAH): Struktur Jalan, Gedung & Nama Jalan Asli OpenStreetMap
-        // Menggunakan mode multiply + filter hangat sehingga jalan raya, gang, bangunan & teks nama jalan
-        // menyatu alami di atas hamparan lembah hijau fantasi!
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 21,
             maxNativeZoom: 19,
-            opacity: 0.88,
-            zIndex: 2,
-            className: 'fantasy-osm-roads',
             attribution: '&copy; OpenStreetMap'
         }).addTo(map);
-
-        // =====================================================================
-        // 3B. ORNAMEN LANSKAP FANTASI DI PINGGIR AREA (GUNUNG, SAWAH, HUTAN)
-        // Ditempatkan di tepi luar arena agar TIDAK menutupi jalan & nama jalan
-        // =====================================================================
-        const cLat = (daftarHartaKarun[0].lat + daftarHartaKarun[1].lat) / 2;
-        const cLng = (daftarHartaKarun[0].lng + daftarHartaKarun[1].lng) / 2;
-
-        // Jalur Setapak Emas Penghubung Peti Harta Karun
-        const jalurPetualang = [
-            [daftarHartaKarun[0].lat, daftarHartaKarun[0].lng],
-            [daftarHartaKarun[1].lat, daftarHartaKarun[1].lng]
-        ];
-        L.polyline(jalurPetualang, {
-            color: '#B45309',
-            weight: 8,
-            opacity: 0.45,
-            lineCap: 'round'
-        }).addTo(map);
-        L.polyline(jalurPetualang, {
-            color: '#FBBF24',
-            weight: 4,
-            dashArray: '8, 8',
-            opacity: 0.95
-        }).addTo(map);
-
-        // Landmark Fantasi di Sekeliling Area (Gunung, Sawah Terasering, Rimba Pinus)
-        const landmarkFantasi = [
-            // Pegunungan Utara (Puncak Salju)
-            {
-                lat: cLat + 0.00032,
-                lng: cLng - 0.00018,
-                size: [105, 72],
-                svg: `<svg viewBox="0 0 140 95" width="105" height="72">
-                    <ellipse cx="70" cy="84" rx="62" ry="9" fill="rgba(20,50,20,0.22)"/>
-                    <polygon points="10,84 48,22 86,84" fill="#64748B" stroke="#334155" stroke-width="2.5" stroke-linejoin="round"/>
-                    <polygon points="48,22 36,42 44,39 48,45 53,39 60,42" fill="#F8FAFC"/>
-                    <polygon points="46,84 88,12 130,84" fill="#475569" stroke="#1E293B" stroke-width="2.5" stroke-linejoin="round"/>
-                    <polygon points="88,12 72,38 82,34 88,42 95,34 104,38" fill="#FFFFFF"/>
-                </svg>`
-            },
-            // Pegunungan Timur Laut
-            {
-                lat: cLat + 0.00028,
-                lng: cLng + 0.00026,
-                size: [86, 60],
-                svg: `<svg viewBox="0 0 120 85" width="86" height="60">
-                    <ellipse cx="60" cy="76" rx="52" ry="8" fill="rgba(20,50,20,0.2)"/>
-                    <polygon points="12,76 55,14 98,76" fill="#57534E" stroke="#292524" stroke-width="2.5" stroke-linejoin="round"/>
-                    <polygon points="55,14 40,36 49,33 55,40 62,33 70,36" fill="#FFFFFF"/>
-                </svg>`
-            },
-            // Hamparan Sawah Terasering Emas (Tenggara)
-            {
-                lat: cLat - 0.00026,
-                lng: cLng + 0.00024,
-                size: [90, 60],
-                svg: `<svg viewBox="0 0 120 80" width="90" height="60">
-                    <rect x="8" y="14" width="104" height="54" rx="14" fill="#BEF264" stroke="#4D7C0F" stroke-width="2.5"/>
-                    <path d="M14 28 Q60 20 106 28" stroke="#65A30D" stroke-width="2.5" fill="none"/>
-                    <path d="M12 42 Q60 34 108 42" stroke="#CA8A04" stroke-width="2.5" fill="none"/>
-                    <path d="M14 56 Q60 48 106 56" stroke="#65A30D" stroke-width="2.5" fill="none"/>
-                </svg>`
-            },
-            // Sawah Terasering Lembah Barat Daya
-            {
-                lat: cLat - 0.00024,
-                lng: cLng - 0.00026,
-                size: [84, 56],
-                svg: `<svg viewBox="0 0 120 80" width="84" height="56">
-                    <rect x="10" y="14" width="100" height="52" rx="14" fill="#A3E635" stroke="#3F6212" stroke-width="2.5"/>
-                    <path d="M16 30 Q60 22 104 30" stroke="#EAB308" stroke-width="2.5" fill="none"/>
-                    <path d="M14 48 Q60 40 106 48" stroke="#4D7C0F" stroke-width="2.5" fill="none"/>
-                </svg>`
-            },
-            // Rumpun Hutan Pinus Rimba (Barat)
-            {
-                lat: cLat + 0.00008,
-                lng: cLng - 0.00030,
-                size: [60, 50],
-                svg: `<svg viewBox="0 0 80 68" width="60" height="50">
-                    <polygon points="24,10 10,42 38,42" fill="#15803D" stroke="#052E16" stroke-width="2"/>
-                    <polygon points="24,22 8,54 40,54" fill="#16A34A" stroke="#052E16" stroke-width="2"/>
-                    <rect x="21" y="54" width="6" height="8" fill="#78350F"/>
-                    <polygon points="54,14 40,46 68,46" fill="#166534" stroke="#052E16" stroke-width="2"/>
-                    <polygon points="54,26 38,58 70,58" fill="#22C55E" stroke="#052E16" stroke-width="2"/>
-                    <rect x="51" y="58" width="6" height="8" fill="#78350F"/>
-                </svg>`
-            },
-            // Rumpun Hutan Pinus (Timur)
-            {
-                lat: cLat + 0.00004,
-                lng: cLng + 0.00032,
-                size: [56, 48],
-                svg: `<svg viewBox="0 0 80 68" width="56" height="48">
-                    <polygon points="24,10 10,42 38,42" fill="#15803D" stroke="#052E16" stroke-width="2"/>
-                    <polygon points="24,22 8,54 40,54" fill="#16A34A" stroke="#052E16" stroke-width="2"/>
-                    <rect x="21" y="54" width="6" height="8" fill="#78350F"/>
-                    <polygon points="54,14 40,46 68,46" fill="#166534" stroke="#052E16" stroke-width="2"/>
-                    <polygon points="54,26 38,58 70,58" fill="#22C55E" stroke="#052E16" stroke-width="2"/>
-                    <rect x="51" y="58" width="6" height="8" fill="#78350F"/>
-                </svg>`
-            }
-        ];
-
-        landmarkFantasi.forEach(item => {
-            L.marker([item.lat, item.lng], {
-                interactive: false,
-                icon: L.divIcon({
-                    className: 'fantasy-landmark',
-                    html: item.svg,
-                    iconSize: item.size,
-                    iconAnchor: [item.size[0] / 2, item.size[1] / 2]
-                })
-            }).addTo(map);
-        });
-
-        // Label Wilayah Fantasi
-        const labelWilayah = [
-            { lat: cLat + 0.00024, lng: cLng - 0.00018, teks: "🏔️ Pegunungan Kabut" },
-            { lat: cLat - 0.00031, lng: cLng + 0.00024, teks: "🌾 Lembah Sawah Emas" }
-        ];
-        labelWilayah.forEach(lbl => {
-            L.marker([lbl.lat, lbl.lng], {
-                interactive: false,
-                icon: L.divIcon({
-                    className: 'fantasy-label-wrap',
-                    html: `<span class="fantasy-region-label">${lbl.teks}</span>`,
-                    iconSize: [130, 22],
-                    iconAnchor: [65, 11]
-                })
-            }).addTo(map);
-        });
 
         const ikonPetiTutup = L.divIcon({
             className: 'custom-treasure',
@@ -795,9 +545,9 @@
                 radius: RADIUS_TEMUKAN_METER,
                 color: '#E31E24',
                 fillColor: '#fbbf24',
-                fillOpacity: 0.24,
-                weight: 2,
-                dashArray: '5, 5'
+                fillOpacity: 0.18,
+                weight: 1.5,
+                dashArray: '4, 4'
             }).addTo(map);
 
             const marker = L.marker([harta.lat, harta.lng], { icon: ikonPetiTutup }).addTo(map);
@@ -812,6 +562,195 @@
         if (kumpulanMarker.length > 0) {
             const grup = new L.featureGroup(kumpulanMarker);
             map.fitBounds(grup.getBounds().pad(0.4));
+        }
+
+        // =====================================================================
+        // 3B. SISTEM PEMANDU SUARA TURN-BY-TURN (ALA GOOGLE MAPS)
+        // Menghitung sudut arah hadap HP vs posisi peti harta karun secara real-time:
+        // "Jalan lurus", "Belok kanan sedikit", "Belok kanan", "Belok kiri sedikit",
+        // "Belok kiri", "Putar balik / mundur sedikit", hingga "Harta karun ditemukan!"
+        // =====================================================================
+        let suaraAktif = true;
+        let arahTerakhirDiucapkan = "";
+        let waktuSuaraTerakhir = 0;
+        let teksInstruksiTerakhir = "";
+        let garisPanduan = null;
+
+        // Buka kunci audio SpeechSynthesis saat pengguna pertama kali mengetuk tombol
+        function siapkanAudioBrowser() {
+            if (!('speechSynthesis' in window)) return;
+            try {
+                const unlock = new SpeechSynthesisUtterance("");
+                unlock.volume = 0;
+                window.speechSynthesis.speak(unlock);
+            } catch (e) {}
+        }
+
+        function ucapkanInstruksi(teks, paksa = false) {
+            teksInstruksiTerakhir = teks;
+            if (!suaraAktif || !('speechSynthesis' in window)) return;
+
+            const sekarang = Date.now();
+            if (!paksa && (sekarang - waktuSuaraTerakhir) < 3800) return;
+
+            try {
+                window.speechSynthesis.cancel();
+                const ucapan = new SpeechSynthesisUtterance(teks);
+                ucapan.lang = 'id-ID';
+                ucapan.rate = 1.04;
+                ucapan.pitch = 1.02;
+
+                // Cari suara Bahasa Indonesia jika tersedia di perangkat
+                const voices = window.speechSynthesis.getVoices();
+                const suaraId = voices.find(v => v.lang && v.lang.toLowerCase().includes('id'));
+                if (suaraId) ucapan.voice = suaraId;
+
+                window.speechSynthesis.speak(ucapan);
+                waktuSuaraTerakhir = sekarang;
+            } catch (e) {}
+        }
+
+        function toggleSuaraNavigasi() {
+            suaraAktif = !suaraAktif;
+            const btn = document.getElementById('btnSuara');
+            if (suaraAktif) {
+                btn.textContent = "🔊";
+                btn.className = "w-8 h-8 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center justify-center text-sm cursor-pointer active:scale-95 transition-all";
+                if (teksInstruksiTerakhir) {
+                    ucapkanInstruksi(teksInstruksiTerakhir, true);
+                } else {
+                    ucapkanInstruksi("Pemandu suara diaktifkan.", true);
+                }
+            } else {
+                btn.textContent = "🔇";
+                btn.className = "w-8 h-8 rounded-full bg-slate-200 text-slate-600 border border-slate-300 flex items-center justify-center text-sm cursor-pointer active:scale-95 transition-all";
+                if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+            }
+        }
+
+        function ulangSuaraSekarang() {
+            if (teksInstruksiTerakhir) {
+                ucapkanInstruksi(teksInstruksiTerakhir, true);
+            }
+        }
+
+        // Hitung sudut kompas (0° - 360°) dari titik pengguna menuju peti harta karun
+        function hitungBearingKeTujuan(lat1, lng1, lat2, lng2) {
+            const toRad = (deg) => (deg * Math.PI) / 180;
+            const toDeg = (rad) => (rad * 180) / Math.PI;
+
+            const phi1 = toRad(lat1);
+            const phi2 = toRad(lat2);
+            const dLambda = toRad(lng2 - lng1);
+
+            const y = Math.sin(dLambda) * Math.cos(phi2);
+            const x = Math.cos(phi1) * Math.sin(phi2) -
+                      Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLambda);
+
+            return (toDeg(Math.atan2(y, x)) + 360) % 360;
+        }
+
+        // Evaluasi perintah arah (lurus / belok kanan / belok kiri / mundur)
+        function perbaruiNavigasiSuara(userLat, userLng, targetHarta, jarakMeter) {
+            const banner = document.getElementById('navVoiceBanner');
+            const iconEl = document.getElementById('navIconArah');
+            const teksUtamaEl = document.getElementById('navTeksUtama');
+            const subTeksEl = document.getElementById('navSubTeks');
+
+            if (!targetHarta) {
+                banner.style.display = 'none';
+                if (garisPanduan) {
+                    map.removeLayer(garisPanduan);
+                    garisPanduan = null;
+                }
+                return;
+            }
+
+            // Gambar atau perbarui garis rute putus-putus biru ala Google Maps
+            const titikRute = [[userLat, userLng], [targetHarta.lat, targetHarta.lng]];
+            if (!garisPanduan) {
+                garisPanduan = L.polyline(titikRute, {
+                    color: '#2563eb',
+                    weight: 5,
+                    opacity: 0.85,
+                    dashArray: '8, 10'
+                }).addTo(map);
+            } else {
+                garisPanduan.setLatLngs(titikRute);
+            }
+
+            banner.style.display = 'flex';
+            const jarakBulat = Math.max(1, Math.round(jarakMeter));
+            subTeksEl.textContent = `${jarakBulat} meter lagi menuju ${targetHarta.nama}`;
+
+            // Jika sensor kompas belum aktif / HP belum digerakkan
+            if (kompasHeading === null) {
+                iconEl.textContent = "🧭";
+                teksUtamaEl.textContent = `Maju ${jarakBulat} meter ke ${targetHarta.nama}`;
+                if (arahTerakhirDiucapkan !== "no_compass") {
+                    arahTerakhirDiucapkan = "no_compass";
+                    ucapkanInstruksi(`Tujuan ${targetHarta.nama} berjarak ${jarakBulat} meter. Putar ponselmu untuk kalibrasi arah.`);
+                }
+                return;
+            }
+
+            const bearingTujuan = hitungBearingKeTujuan(userLat, userLng, targetHarta.lat, targetHarta.lng);
+            // Selisih sudut (-180° s/d +180°): positif = kanan, negatif = kiri
+            let delta = ((bearingTujuan - kompasHeading + 540) % 360) - 180;
+
+            let kategoriArah = "";
+            let ikon = "⬆️";
+            let teksLayar = "";
+            let kalimatSuara = "";
+
+            if (Math.abs(delta) <= 22) {
+                kategoriArah = "lurus";
+                ikon = "⬆️";
+                if (jarakBulat <= 16) {
+                    teksLayar = `Maju lurus dikit lagi (${jarakBulat}m)`;
+                    kalimatSuara = `Lurus terus, maju sedikit lagi, ${jarakBulat} meter sampai.`;
+                } else {
+                    teksLayar = `Jalan lurus (${jarakBulat}m)`;
+                    kalimatSuara = `Jalan lurus ke depan sejauh ${jarakBulat} meter.`;
+                }
+            } else if (delta > 22 && delta <= 55) {
+                kategoriArah = "kanan_dikit";
+                ikon = "↗️";
+                teksLayar = `Serong kanan sedikit (${jarakBulat}m)`;
+                kalimatSuara = `Belok kanan sedikit, lalu jalan lurus ${jarakBulat} meter.`;
+            } else if (delta > 55 && delta <= 135) {
+                kategoriArah = "kanan";
+                ikon = "➡️";
+                teksLayar = `Belok kanan (${jarakBulat}m)`;
+                kalimatSuara = `Belok kanan, kemudian maju ${jarakBulat} meter.`;
+            } else if (delta < -22 && delta >= -55) {
+                kategoriArah = "kiri_dikit";
+                ikon = "↖️";
+                teksLayar = `Serong kiri sedikit (${jarakBulat}m)`;
+                kalimatSuara = `Belok kiri sedikit, lalu jalan lurus ${jarakBulat} meter.`;
+            } else if (delta < -55 && delta >= -135) {
+                kategoriArah = "kiri";
+                ikon = "⬅️";
+                teksLayar = `Belok kiri (${jarakBulat}m)`;
+                kalimatSuara = `Belok kiri, kemudian maju ${jarakBulat} meter.`;
+            } else {
+                kategoriArah = "balik";
+                ikon = "⬇️";
+                teksLayar = `Putar balik / mundur dikit (${jarakBulat}m)`;
+                kalimatSuara = `Kamu melewati titik tujuan. Mundur sedikit atau putar balik sejauh ${jarakBulat} meter.`;
+            }
+
+            iconEl.textContent = ikon;
+            teksUtamaEl.textContent = teksLayar;
+
+            // Ucapkan suara jika arah berubah ATAU setiap 8 detik pengingat jarak
+            const sekarang = Date.now();
+            if (kategoriArah !== arahTerakhirDiucapkan) {
+                arahTerakhirDiucapkan = kategoriArah;
+                ucapkanInstruksi(kalimatSuara, true);
+            } else if ((sekarang - waktuSuaraTerakhir) > 8500) {
+                ucapkanInstruksi(kalimatSuara, false);
+            }
         }
 
         // =====================================================================
@@ -886,6 +825,10 @@
                     if (panah) {
                         panah.style.display = 'block';
                         panah.style.transform = `rotate(${arah}deg)`;
+                    }
+                    // Perbarui panduan suara & layar seketika saat pengguna memutar badan
+                    if (fusedPos) {
+                        cekJarakHartaKarun(fusedPos.lat, fusedPos.lng);
                     }
                 }
             };
@@ -985,13 +928,13 @@
                     <div class="user-puck-dot"></div>
                 </div>
             `,
-            iconSize: [44, 44],
-            iconAnchor: [22, 22]
+            iconSize: [40, 40],
+            iconAnchor: [20, 20]
         });
 
         function cekJarakHartaKarun(userLat, userLng) {
             let jarakTerdekat = Infinity;
-            let namaTerdekat = "";
+            let hartaTerdekat = null;
 
             daftarHartaKarun.forEach((harta) => {
                 if (!harta.ditemukan) {
@@ -999,7 +942,7 @@
                     
                     if (jarak < jarakTerdekat) {
                         jarakTerdekat = jarak;
-                        namaTerdekat = harta.nama;
+                        hartaTerdekat = harta;
                     }
 
                     if (jarak <= RADIUS_TEMUKAN_METER) {
@@ -1011,15 +954,25 @@
                         `);
                         updateSkor();
                         tampilkanModal(harta.nama);
+
+                        const sisaHarta = daftarHartaKarun.filter(h => !h.ditemukan).length;
+                        if (sisaHarta > 0) {
+                            ucapkanInstruksi(`Selamat! ${harta.nama} ditemukan. Lanjutkan pencarian ke peti berikutnya.`, true);
+                        } else {
+                            ucapkanInstruksi(`Luar biasa! ${harta.nama} ditemukan. Semua harta karun telah berhasil kamu kumpulkan!`, true);
+                        }
+                        arahTerakhirDiucapkan = "";
                     }
                 }
             });
 
             const infoJarak = document.getElementById('infoJarak');
-            if (jarakTerdekat !== Infinity) {
-                infoJarak.textContent = `Jarak ke ${namaTerdekat}: ${Math.round(jarakTerdekat)} meter`;
+            if (hartaTerdekat && jarakTerdekat !== Infinity) {
+                infoJarak.textContent = `Jarak ke ${hartaTerdekat.nama}: ${Math.round(jarakTerdekat)} meter`;
+                perbaruiNavigasiSuara(userLat, userLng, hartaTerdekat, jarakTerdekat);
             } else {
                 infoJarak.textContent = "Semua harta karun telah ditemukan! 🎉";
+                perbaruiNavigasiSuara(userLat, userLng, null, 0);
             }
         }
 
@@ -1040,6 +993,7 @@
 
         function toggleLacak() {
             const btn = document.getElementById('btnLokasi');
+            siapkanAudioBrowser();
 
             if (watchId !== null) {
                 autoFollow = true;
@@ -1056,6 +1010,7 @@
             }
 
             btn.textContent = "⏳ Mengunci GPS...";
+            ucapkanInstruksi("Memulai navigasi suara. Mengunci posisi GPS kamu.", true);
             aktifkanSensorPDR();
 
             // 1. Ambil posisi instan pertama (termasuk cache cepat jika ada) agar tidak menunggu lama
@@ -1113,8 +1068,8 @@
                     radius: Math.min(akurasi, 25),
                     color: '#2563eb',
                     fillColor: '#3b82f6',
-                    fillOpacity: 0.14,
-                    weight: 1.5
+                    fillOpacity: 0.12,
+                    weight: 1
                 }).addTo(map);
 
                 markerPengguna = L.marker([filtered.lat, filtered.lng], {
