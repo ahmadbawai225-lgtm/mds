@@ -66,7 +66,7 @@
         }
 
         /* =========================================================
-           STYLE SISTEM PETA FANTASI RPG & SENSOR FUSION ZERO-LAG
+           STYLE SISTEM PETA FANTASI HYBRID (JALAN ASLI + ORNAMEN FANTASI)
            ========================================================= */
         #map-wrapper {
             position: relative;
@@ -77,14 +77,20 @@
             overflow: hidden;
             border: 3px solid #D97706;
             box-shadow: 0 10px 25px rgba(180, 83, 9, 0.2), inset 0 0 24px rgba(120, 53, 15, 0.35);
-            background: #86C56C;
+            background: #88C96B;
         }
 
         #map {
             width: 100%;
             height: 100%;
             z-index: 1;
-            background: #86C56C;
+            background: #88C96B;
+        }
+
+        /* Layer Jalan & Nama Jalan Asli dari OpenStreetMap yang dipadukan secara visual */
+        .fantasy-osm-roads {
+            mix-blend-mode: multiply;
+            filter: sepia(0.28) saturate(1.45) contrast(1.18) brightness(0.98);
         }
 
         /* Bingkai Vignette Hangat ala Peta Petualangan */
@@ -389,7 +395,7 @@
 
             </section>
 
-            <!-- TAB 2: PETA MAP INTERAKTIF (DUNIA FANTASI RPG + ZERO-LAG SENSOR FUSION) -->
+            <!-- TAB 2: PETA MAP INTERAKTIF (FANTASI HYBRID + STRUKTUR JALAN ASLI + SENSOR FUSION) -->
             <section id="panel-menu-2" class="space-y-3">
 
                 <div class="bg-white rounded-3xl p-3.5 sm:p-4 border border-slate-200/80 shadow-sm space-y-3">
@@ -409,7 +415,7 @@
                         </div>
                     </div>
 
-                    <!-- Kontainer Peta Fantasi RPG -->
+                    <!-- Kontainer Peta Fantasi Hybrid -->
                     <div id="map-wrapper">
                         <div id="map"></div>
                         <div class="fantasy-vignette"></div>
@@ -526,17 +532,15 @@
         const RADIUS_TEMUKAN_METER = 12;
 
         // =====================================================================
-        // 3. INISIALISASI DUNIA PETA FANTASI (GUNUNG, LEMBAH, SAWAH, SUNGAI)
+        // 3. INISIALISASI PETA FANTASI HYBRID (JALAN ASLI + ORNAMEN DUNIA FANTASI)
         // =====================================================================
         const map = L.map('map', {
             zoomControl: false,
-            attributionControl: false,
             inertia: false // Matikan inersia agar kamera terkunci presisi tanpa delay
         }).setView([daftarHartaKarun[0].lat, daftarHartaKarun[0].lng], 19);
 
-        // Generator Tile Kanvas Fantasi RPG Berbasis Koordinat Dunia Nyata
-        // (Menghasilkan hamparan lembah hijau, sawah terasering, aliran sungai, batu & pepohonan)
-        const FantasyWorldLayer = L.GridLayer.extend({
+        // LAPISAN 1 (DASAR): Kanvas Lembah Hijau, Kontur Bukit & Sawah Terasering
+        const FantasyTerrainLayer = L.GridLayer.extend({
             createTile: function (coords) {
                 const tile = document.createElement('canvas');
                 const size = this.getTileSize();
@@ -544,7 +548,6 @@
                 tile.height = size.y;
                 const ctx = tile.getContext('2d');
 
-                // Pseudo-random deterministik berbasis koordinat tile (x, y, z)
                 const seedBase = (coords.x * 374761393 + coords.y * 668265263 + coords.z * 1442695041) | 0;
                 let s = seedBase;
                 const rand = () => {
@@ -554,52 +557,50 @@
                     return ((s >>> 0) % 10000) / 10000;
                 };
 
-                // 1. Dasar Lembah Padang Rumput Hangat
+                // Dasar Lembah Padang Rumput Cerah agar jalan & nama jalan tetap kontras terbaca
                 const grad = ctx.createLinearGradient(0, 0, size.x, size.y);
-                grad.addColorStop(0, '#8ED070');
-                grad.addColorStop(0.5, '#7EC462');
-                grad.addColorStop(1, '#6FB654');
+                grad.addColorStop(0, '#A3DF7D');
+                grad.addColorStop(0.5, '#95D56E');
+                grad.addColorStop(1, '#86C960');
                 ctx.fillStyle = grad;
                 ctx.fillRect(0, 0, size.x, size.y);
 
-                // 2. Kontur Lembah & Perbukitan Lembut
+                // Kontur Lembah & Perbukitan Lembut
                 for (let i = 0; i < 4; i++) {
                     const cx = rand() * size.x;
                     const cy = rand() * size.y;
                     const r = 45 + rand() * 75;
                     const hillGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, r);
-                    hillGrad.addColorStop(0, rand() > 0.5 ? 'rgba(187, 247, 134, 0.38)' : 'rgba(77, 148, 63, 0.25)');
-                    hillGrad.addColorStop(1, 'rgba(126, 196, 98, 0)');
+                    hillGrad.addColorStop(0, rand() > 0.5 ? 'rgba(220, 252, 180, 0.42)' : 'rgba(101, 163, 13, 0.18)');
+                    hillGrad.addColorStop(1, 'rgba(149, 213, 110, 0)');
                     ctx.fillStyle = hillGrad;
                     ctx.beginPath();
                     ctx.arc(cx, cy, r, 0, Math.PI * 2);
                     ctx.fill();
                 }
 
-                // 3. Petak Sawah Terasering Hijau-Emas di Beberapa Tile
+                // Petak Sawah Terasering Lembut di latar belakang
                 if (((Math.abs(coords.x + coords.y)) % 2) === 0) {
                     const sx = 28 + rand() * 80;
                     const sy = 28 + rand() * 80;
-                    const sw = 85 + rand() * 45;
-                    const sh = 65 + rand() * 35;
+                    const sw = 80 + rand() * 40;
+                    const sh = 60 + rand() * 30;
 
                     ctx.save();
                     ctx.translate(sx + sw / 2, sy + sh / 2);
-                    ctx.rotate((rand() - 0.5) * 0.35);
+                    ctx.rotate((rand() - 0.5) * 0.3);
                     ctx.translate(-(sx + sw / 2), -(sy + sh / 2));
 
-                    // Petak sawah
-                    ctx.fillStyle = '#A3E635';
-                    ctx.strokeStyle = '#65A30D';
-                    ctx.lineWidth = 2;
+                    ctx.fillStyle = 'rgba(190, 242, 100, 0.72)';
+                    ctx.strokeStyle = 'rgba(101, 163, 13, 0.55)';
+                    ctx.lineWidth = 1.8;
                     ctx.beginPath();
                     ctx.roundRect(sx, sy, sw, sh, 10);
                     ctx.fill();
                     ctx.stroke();
 
-                    // Garis pematang & bulir padi terasering
-                    ctx.strokeStyle = 'rgba(234, 179, 8, 0.55)';
-                    ctx.lineWidth = 1.5;
+                    ctx.strokeStyle = 'rgba(234, 179, 8, 0.45)';
+                    ctx.lineWidth = 1.2;
                     for (let row = sy + 10; row < sy + sh - 6; row += 10) {
                         ctx.beginPath();
                         ctx.moveTo(sx + 6, row);
@@ -609,193 +610,132 @@
                     ctx.restore();
                 }
 
-                // 4. Tekstur Rumput Kecil & Bunga Liar
-                for (let i = 0; i < 22; i++) {
+                // Tekstur Rumput & Bunga Liar Kecil
+                for (let i = 0; i < 18; i++) {
                     const gx = rand() * size.x;
                     const gy = rand() * size.y;
-                    ctx.strokeStyle = '#4D8B3A';
-                    ctx.lineWidth = 1.4;
+                    ctx.strokeStyle = 'rgba(77, 139, 58, 0.55)';
+                    ctx.lineWidth = 1.2;
                     ctx.beginPath();
                     ctx.moveTo(gx, gy);
-                    ctx.lineTo(gx - 2, gy - 5);
+                    ctx.lineTo(gx - 2, gy - 4);
                     ctx.moveTo(gx, gy);
-                    ctx.lineTo(gx + 3, gy - 4);
+                    ctx.lineTo(gx + 2, gy - 4);
                     ctx.stroke();
-
-                    if (i % 5 === 0) {
-                        ctx.fillStyle = i % 10 === 0 ? '#FEF08A' : '#FBCFE8';
-                        ctx.beginPath();
-                        ctx.arc(gx + 4, gy - 2, 2, 0, Math.PI * 2);
-                        ctx.fill();
-                    }
-                }
-
-                // 5. Pohon-Pohon Kecil & Batu Kuno Tersebar
-                const jumlahPohon = 3 + Math.floor(rand() * 4);
-                for (let i = 0; i < jumlahPohon; i++) {
-                    const tx = 18 + rand() * (size.x - 36);
-                    const ty = 22 + rand() * (size.y - 36);
-
-                    // Bayangan pohon
-                    ctx.fillStyle = 'rgba(30, 64, 24, 0.22)';
-                    ctx.beginPath();
-                    ctx.ellipse(tx + 3, ty + 8, 9, 4.5, 0, 0, Math.PI * 2);
-                    ctx.fill();
-
-                    // Batang
-                    ctx.fillStyle = '#78350F';
-                    ctx.fillRect(tx - 2, ty + 1, 4, 7);
-
-                    // Tajuk pohon bundar/pinus berlapis
-                    ctx.fillStyle = '#2E7D32';
-                    ctx.beginPath();
-                    ctx.arc(tx, ty - 2, 9, 0, Math.PI * 2);
-                    ctx.fill();
-
-                    ctx.fillStyle = '#43A047';
-                    ctx.beginPath();
-                    ctx.arc(tx - 2, ty - 4, 6, 0, Math.PI * 2);
-                    ctx.fill();
                 }
 
                 return tile;
             }
         });
 
-        new FantasyWorldLayer({ maxZoom: 21 }).addTo(map);
+        new FantasyTerrainLayer({ maxZoom: 21, zIndex: 1 }).addTo(map);
+
+        // LAPISAN 2 (TENGAH): Struktur Jalan, Gedung & Nama Jalan Asli OpenStreetMap
+        // Menggunakan mode multiply + filter hangat sehingga jalan raya, gang, bangunan & teks nama jalan
+        // menyatu alami di atas hamparan lembah hijau fantasi!
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 21,
+            maxNativeZoom: 19,
+            opacity: 0.88,
+            zIndex: 2,
+            className: 'fantasy-osm-roads',
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
 
         // =====================================================================
-        // 3B. ELEMEN LANSKAP FANTASI UTAMA DI SEKITAR ARENA PERBURUAN
-        // (Pegunungan Megah, Sungai Jernih, Sawah Terasering & Jalan Setapak)
+        // 3B. ORNAMEN LANSKAP FANTASI DI PINGGIR AREA (GUNUNG, SAWAH, HUTAN)
+        // Ditempatkan di tepi luar arena agar TIDAK menutupi jalan & nama jalan
         // =====================================================================
         const cLat = (daftarHartaKarun[0].lat + daftarHartaKarun[1].lat) / 2;
         const cLng = (daftarHartaKarun[0].lng + daftarHartaKarun[1].lng) / 2;
 
-        // 1. Aliran Sungai Lembah Berliku (dari Barat Daya ke Timur Laut)
-        const koordinatSungai = [
-            [cLat - 0.00045, cLng - 0.00050],
-            [cLat - 0.00022, cLng - 0.00025],
-            [cLat - 0.00004, cLng - 0.00002],
-            [cLat + 0.00018, cLng + 0.00025],
-            [cLat + 0.00045, cLng + 0.00048]
-        ];
-        // Tepi pasir sungai
-        L.polyline(koordinatSungai, {
-            color: '#FDE68A',
-            weight: 26,
-            opacity: 0.85,
-            lineCap: 'round',
-            lineJoin: 'round'
-        }).addTo(map);
-        // Air sungai biru jernih
-        L.polyline(koordinatSungai, {
-            color: '#38BDF8',
-            weight: 18,
-            opacity: 0.95,
-            lineCap: 'round',
-            lineJoin: 'round'
-        }).addTo(map);
-        // Riak air putih di tengah sungai
-        L.polyline(koordinatSungai, {
-            color: '#E0F2FE',
-            weight: 3,
-            dashArray: '10, 14',
-            opacity: 0.9
-        }).addTo(map);
-
-        // 2. Jalan Setapak Petualang Menghubungkan Dua Peti Harta Karun
+        // Jalur Setapak Emas Penghubung Peti Harta Karun
         const jalurPetualang = [
-            [daftarHartaKarun[0].lat - 0.00012, daftarHartaKarun[0].lng - 0.00014],
             [daftarHartaKarun[0].lat, daftarHartaKarun[0].lng],
-            [cLat - 0.00002, cLng + 0.00001], // Titik jembatan penyeberangan sungai
-            [daftarHartaKarun[1].lat, daftarHartaKarun[1].lng],
-            [daftarHartaKarun[1].lat + 0.00012, daftarHartaKarun[1].lng + 0.00014]
+            [daftarHartaKarun[1].lat, daftarHartaKarun[1].lng]
         ];
         L.polyline(jalurPetualang, {
             color: '#B45309',
-            weight: 10,
-            opacity: 0.55,
+            weight: 8,
+            opacity: 0.45,
             lineCap: 'round'
         }).addTo(map);
         L.polyline(jalurPetualang, {
-            color: '#FCD34D',
-            weight: 5,
+            color: '#FBBF24',
+            weight: 4,
             dashArray: '8, 8',
             opacity: 0.95
         }).addTo(map);
 
-        // 3. Landmark Ilustrasi SVG (Pegunungan Salju, Sawah Terasering, Jembatan Kayu, Hutan)
+        // Landmark Fantasi di Sekeliling Area (Gunung, Sawah Terasering, Rimba Pinus)
         const landmarkFantasi = [
-            // Pegunungan Utara (Puncak Naga)
+            // Pegunungan Utara (Puncak Salju)
             {
-                lat: cLat + 0.00026,
-                lng: cLng - 0.00015,
-                size: [110, 75],
-                svg: `<svg viewBox="0 0 140 95" width="110" height="75">
-                    <ellipse cx="70" cy="84" rx="62" ry="9" fill="rgba(20,50,20,0.25)"/>
+                lat: cLat + 0.00032,
+                lng: cLng - 0.00018,
+                size: [105, 72],
+                svg: `<svg viewBox="0 0 140 95" width="105" height="72">
+                    <ellipse cx="70" cy="84" rx="62" ry="9" fill="rgba(20,50,20,0.22)"/>
                     <polygon points="10,84 48,22 86,84" fill="#64748B" stroke="#334155" stroke-width="2.5" stroke-linejoin="round"/>
                     <polygon points="48,22 36,42 44,39 48,45 53,39 60,42" fill="#F8FAFC"/>
                     <polygon points="46,84 88,12 130,84" fill="#475569" stroke="#1E293B" stroke-width="2.5" stroke-linejoin="round"/>
                     <polygon points="88,12 72,38 82,34 88,42 95,34 104,38" fill="#FFFFFF"/>
-                    <polygon points="88,12 104,38 95,34 88,42" fill="#E2E8F0"/>
                 </svg>`
             },
             // Pegunungan Timur Laut
             {
-                lat: cLat + 0.00022,
-                lng: cLng + 0.00022,
-                size: [92, 65],
-                svg: `<svg viewBox="0 0 120 85" width="92" height="65">
-                    <ellipse cx="60" cy="76" rx="52" ry="8" fill="rgba(20,50,20,0.22)"/>
+                lat: cLat + 0.00028,
+                lng: cLng + 0.00026,
+                size: [86, 60],
+                svg: `<svg viewBox="0 0 120 85" width="86" height="60">
+                    <ellipse cx="60" cy="76" rx="52" ry="8" fill="rgba(20,50,20,0.2)"/>
                     <polygon points="12,76 55,14 98,76" fill="#57534E" stroke="#292524" stroke-width="2.5" stroke-linejoin="round"/>
                     <polygon points="55,14 40,36 49,33 55,40 62,33 70,36" fill="#FFFFFF"/>
                 </svg>`
             },
             // Hamparan Sawah Terasering Emas (Tenggara)
             {
-                lat: cLat - 0.00020,
-                lng: cLng + 0.00018,
-                size: [95, 65],
-                svg: `<svg viewBox="0 0 120 80" width="95" height="65">
+                lat: cLat - 0.00026,
+                lng: cLng + 0.00024,
+                size: [90, 60],
+                svg: `<svg viewBox="0 0 120 80" width="90" height="60">
                     <rect x="8" y="14" width="104" height="54" rx="14" fill="#BEF264" stroke="#4D7C0F" stroke-width="2.5"/>
                     <path d="M14 28 Q60 20 106 28" stroke="#65A30D" stroke-width="2.5" fill="none"/>
                     <path d="M12 42 Q60 34 108 42" stroke="#CA8A04" stroke-width="2.5" fill="none"/>
                     <path d="M14 56 Q60 48 106 56" stroke="#65A30D" stroke-width="2.5" fill="none"/>
-                    <circle cx="30" cy="22" r="3" fill="#FACC15"/>
-                    <circle cx="85" cy="35" r="3" fill="#FACC15"/>
-                    <circle cx="52" cy="50" r="3" fill="#FACC15"/>
                 </svg>`
             },
-            // Sawah Terasering Lembah Barat
+            // Sawah Terasering Lembah Barat Daya
             {
-                lat: cLat - 0.00016,
-                lng: cLng - 0.00024,
-                size: [88, 60],
-                svg: `<svg viewBox="0 0 120 80" width="88" height="60">
+                lat: cLat - 0.00024,
+                lng: cLng - 0.00026,
+                size: [84, 56],
+                svg: `<svg viewBox="0 0 120 80" width="84" height="56">
                     <rect x="10" y="14" width="100" height="52" rx="14" fill="#A3E635" stroke="#3F6212" stroke-width="2.5"/>
                     <path d="M16 30 Q60 22 104 30" stroke="#EAB308" stroke-width="2.5" fill="none"/>
                     <path d="M14 48 Q60 40 106 48" stroke="#4D7C0F" stroke-width="2.5" fill="none"/>
                 </svg>`
             },
-            // Jembatan Kayu Penyeberangan Sungai
-            {
-                lat: cLat - 0.00002,
-                lng: cLng + 0.00001,
-                size: [46, 36],
-                svg: `<svg viewBox="0 0 60 46" width="46" height="36">
-                    <rect x="10" y="10" width="40" height="26" rx="5" fill="#D97706" stroke="#78350F" stroke-width="2.5"/>
-                    <line x1="18" y1="10" x2="18" y2="36" stroke="#78350F" stroke-width="2"/>
-                    <line x1="26" y1="10" x2="26" y2="36" stroke="#78350F" stroke-width="2"/>
-                    <line x1="34" y1="10" x2="34" y2="36" stroke="#78350F" stroke-width="2"/>
-                    <line x1="42" y1="10" x2="42" y2="36" stroke="#78350F" stroke-width="2"/>
-                </svg>`
-            },
-            // Rumpun Hutan Pinus Rimba
+            // Rumpun Hutan Pinus Rimba (Barat)
             {
                 lat: cLat + 0.00008,
-                lng: cLng - 0.00025,
-                size: [64, 54],
-                svg: `<svg viewBox="0 0 80 68" width="64" height="54">
+                lng: cLng - 0.00030,
+                size: [60, 50],
+                svg: `<svg viewBox="0 0 80 68" width="60" height="50">
+                    <polygon points="24,10 10,42 38,42" fill="#15803D" stroke="#052E16" stroke-width="2"/>
+                    <polygon points="24,22 8,54 40,54" fill="#16A34A" stroke="#052E16" stroke-width="2"/>
+                    <rect x="21" y="54" width="6" height="8" fill="#78350F"/>
+                    <polygon points="54,14 40,46 68,46" fill="#166534" stroke="#052E16" stroke-width="2"/>
+                    <polygon points="54,26 38,58 70,58" fill="#22C55E" stroke="#052E16" stroke-width="2"/>
+                    <rect x="51" y="58" width="6" height="8" fill="#78350F"/>
+                </svg>`
+            },
+            // Rumpun Hutan Pinus (Timur)
+            {
+                lat: cLat + 0.00004,
+                lng: cLng + 0.00032,
+                size: [56, 48],
+                svg: `<svg viewBox="0 0 80 68" width="56" height="48">
                     <polygon points="24,10 10,42 38,42" fill="#15803D" stroke="#052E16" stroke-width="2"/>
                     <polygon points="24,22 8,54 40,54" fill="#16A34A" stroke="#052E16" stroke-width="2"/>
                     <rect x="21" y="54" width="6" height="8" fill="#78350F"/>
@@ -820,9 +760,8 @@
 
         // Label Wilayah Fantasi
         const labelWilayah = [
-            { lat: cLat + 0.00018, lng: cLng - 0.00015, teks: "🏔️ Pegunungan Kabut" },
-            { lat: cLat - 0.00025, lng: cLng + 0.00018, teks: "🌾 Lembah Sawah Emas" },
-            { lat: cLat + 0.00002, lng: cLng - 0.00024, teks: "🌲 Rimba Hijau" }
+            { lat: cLat + 0.00024, lng: cLng - 0.00018, teks: "🏔️ Pegunungan Kabut" },
+            { lat: cLat - 0.00031, lng: cLng + 0.00024, teks: "🌾 Lembah Sawah Emas" }
         ];
         labelWilayah.forEach(lbl => {
             L.marker([lbl.lat, lbl.lng], {
