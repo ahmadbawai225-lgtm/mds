@@ -492,8 +492,8 @@
             {
                 id: 1,
                 nama: "Harta Karun #1",
-                lat: -3.4396876,
-                lng: 114.8505358,
+                lat: -3.439658,
+                lng: 114.850352,
                 ket: "Peti Harta Karun Pertama! Dekati lokasi ini untuk membukanya.",
                 ditemukan: false,
                 marker: null
@@ -501,15 +501,15 @@
             {
                 id: 2,
                 nama: "Harta Karun #2",
-                lat: -3.4396203,
-                lng: 114.8506736,
+                lat: -3.4396774,
+                lng: 114.8503919,
                 ket: "Peti Harta Karun Kedua! Dekati lokasi ini untuk membukanya.",
                 ditemukan: false,
                 marker: null
             }
         ];
 
-        const RADIUS_TEMUKAN_METER = 12;
+        const RADIUS_TEMUKAN_METER = 5; // titik #1 & #2 hanya berjarak ~5 m, jadi radius dikecilkan
 
         // =====================================================================
         // 3. INISIALISASI PETA & IKON HARTA KARUN
@@ -757,59 +757,107 @@
         }
 
         // =====================================================================
-        // 4. KALMAN FILTER GPS + PDR
-        //    GPS = pengukuran, langkah kaki = prediksi gerak. Langkah kaki ikut
-        //    menggeser state Kalman, jadi posisi tidak lagi "ditarik mundur" oleh
-        //    GPS yang datang telat (penyebab utama titik biru terasa lag/goyang).
+        // 4. PELACAK POSISI: Kalman posisi + kecepatan, diprediksi ke "sekarang"
+        //    Filter lama hanya merata-rata posisi, jadi selalu tertinggal di
+        //    belakang saat berjalan (apalagi jika akurasi GPS jelek). Filter ini
+        //    ikut memperkirakan KECEPATAN, lalu posisi digeser ke depan sesuai
+        //    umur bacaan GPS, sehingga titik biru mengikuti gerak asli.
         // =====================================================================
-        class GPSKalmanFilter {
-            constructor(Q_metres_per_second = 2.0) {
-                this.Q = Q_metres_per_second;
-                this.variance = -1;
-                this.lat = 0;
-                this.lng = 0;
-                this.timestamp = 0;
+        // Filter Kalman 1 sumbu: state = [posisi, kecepatan]
+        class Kalman1D {
+            constructor() { this.x = 0; this.v = 0; this.p00 = 100; this.p01 = 0; this.p11 = 4; }
+            init(x, sigma) { this.x = x; this.v = 0; this.p00 = sigma * sigma; this.p01 = 0; this.p11 = 4; }
+            predict(dt, sa) {
+                const q = sa * sa;
+                this.x += this.v * dt;
+                const p00 = this.p00 + 2 * dt * this.p01 + dt * dt * this.p11 + q * Math.pow(dt, 4) / 4;
+                const p01 = this.p01 + dt * this.p11 + q * Math.pow(dt, 3) / 2;
+                const p11 = this.p11 + q * dt * dt;
+                this.p00 = p00; this.p01 = p01; this.p11 = p11;
             }
-
-            reset() {
-                this.variance = -1;
-            }
-
-            // Geser posisi akibat langkah kaki + tambah sedikit ketidakpastian per langkah
-            shift(dLat, dLng, sigmaMeter = 0.5) {
-                if (this.variance < 0) return;
-                this.lat += dLat;
-                this.lng += dLng;
-                this.variance += sigmaMeter * sigmaMeter;
-            }
-
-            process(lat, lng, accuracy, timestamp) {
-                if (accuracy < 3) accuracy = 3; // jangan terlalu percaya satu bacaan GPS
-                if (this.variance < 0) {
-                    this.timestamp = timestamp;
-                    this.lat = lat;
-                    this.lng = lng;
-                    this.variance = accuracy * accuracy;
-                } else {
-                    const timeInc = timestamp - this.timestamp;
-                    if (timeInc > 0) {
-                        this.variance += (timeInc * this.Q * this.Q) / 1000;
-                        this.timestamp = timestamp;
-                    }
-                    const K = this.variance / (this.variance + accuracy * accuracy);
-                    this.lat += K * (lat - this.lat);
-                    this.lng += K * (lng - this.lng);
-                    this.variance = (1 - K) * this.variance;
-                }
-                return { lat: this.lat, lng: this.lng };
+            update(z, R) {
+                const S = this.p00 + R;
+                const k0 = this.p00 / S, k1 = this.p01 / S;
+                const y = z - this.x;
+                this.x += k0 * y;
+                this.v += k1 * y;
+                const p00 = (1 - k0) * this.p00;
+                const p01 = (1 - k0) * this.p01;
+                const p11 = this.p11 - k1 * this.p01;
+                this.p00 = p00; this.p01 = p01; this.p11 = p11;
             }
         }
 
-        const kalman = new GPSKalmanFilter(2.0);
+        // Pelacak posisi: GPS (±1 Hz) -> posisi + kecepatan -> diprediksi ke "sekarang"
+        class GPSTracker {
+            constructor(sigmaAccel = 1.5) {
+                this.sa = sigmaAccel;
+                this.ready = false;
+                this.lat0 = 0; this.lng0 = 0; this.mLng = 111320;
+                this.e = new Kalman1D();
+                this.n = new Kalman1D();
+                this.t = 0; // waktu (ms) bacaan terakhir
+            }
+            proses(lat, lng, acc, speed, tMs) {
+                if (acc < 3) acc = 3;
+                if (!this.ready) {
+                    this.lat0 = lat; this.lng0 = lng;
+                    this.mLng = 111320 * Math.cos(lat * Math.PI / 180);
+                    this.e.init(0, acc); this.n.init(0, acc);
+                    this.t = tMs; this.ready = true;
+                    return;
+                }
+                const ze = (lng - this.lng0) * this.mLng;
+                const zn = (lat - this.lat0) * 111320;
+                const dt = Math.max(0.001, (tMs - this.t) / 1000);
+                this.t = Math.max(this.t, tMs);
+
+                this.e.predict(dt, this.sa);
+                this.n.predict(dt, this.sa);
+
+                // Lompatan terlalu jauh: mulai ulang dari bacaan ini
+                const salah = Math.hypot(ze - this.e.x, zn - this.n.x);
+                if (salah > Math.max(30, acc * 2.5)) {
+                    this.e.init(ze, acc); this.n.init(zn, acc);
+                    return;
+                }
+
+                const R = acc * acc;
+                this.e.update(ze, R);
+                this.n.update(zn, R);
+
+                // Jika HP melaporkan diam, nol-kan kecepatan agar titik tidak "hanyut"
+                if (typeof speed === 'number' && isFinite(speed) && speed < 0.35) {
+                    this.e.v = 0; this.n.v = 0;
+                }
+                const sp = Math.hypot(this.e.v, this.n.v);
+                if (sp > 3) { const f = 3 / sp; this.e.v *= f; this.n.v *= f; }
+            }
+            geser(dE, dN) { // untuk PDR (opsional)
+                if (!this.ready) return;
+                this.e.x += dE; this.n.x += dN;
+                this.e.p00 += 0.25; this.n.p00 += 0.25;
+            }
+            // Posisi diperkirakan pada waktu tMs (maks. 1,5 dtk ke depan dari bacaan terakhir)
+            posisi(tMs) {
+                const dt = Math.min(1.5, Math.max(0, (tMs - this.t) / 1000));
+                const bergerak = Math.hypot(this.e.v, this.n.v) > 0.25;
+                const e = this.e.x + (bergerak ? this.e.v * dt : 0);
+                const n = this.n.x + (bergerak ? this.n.v * dt : 0);
+                return { lat: this.lat0 + n / 111320, lng: this.lng0 + e / this.mLng };
+            }
+        }
+
+        const tracker = new GPSTracker(1.5);
 
         // =====================================================================
-        // 5. PEDESTRIAN DEAD RECKONING (PDR) & RENDER HALUS
+        // 5. SENSOR ARAH + RENDER HALUS
         // =====================================================================
+        // Penghitung langkah (PDR) DIMATIKAN secara default: arahnya bergantung pada
+        // cara HP dipegang & kompas dalam gedung sering meleset, sehingga titik malah
+        // bergeser ke arah yang salah. Ubah ke true hanya untuk eksperimen.
+        const PAKAI_PDR = false;
+
         let markerPengguna = null;
         let lingkaranAkurasi = null;
         let watchId = null;
@@ -817,7 +865,7 @@
         let wakeLock = null;
 
         let renderPos = null;       // posisi yang digambar di layar
-        let fusedPos = null;        // posisi target (hasil Kalman + langkah)
+        let fusedPos = null;        // posisi target (prediksi terbaru dari tracker)
         let kompasHeading = null;   // arah hadap yang sudah dihaluskan
         let animasiFrame = null;
 
@@ -830,35 +878,43 @@
         let headingDirty = false;
         let panahEl = null;
 
-        // Detektor langkah
+        // Detektor langkah (hanya dipakai jika PAKAI_PDR = true)
         let lastStepTime = 0;
         let gravEst = 9.81;
         let accHalus = 0, accPrev1 = 0, accPrev2 = 0;
         let langkahBeruntun = 0;
         const AMBANG_LANGKAH = 1.1;
         const PANJANG_LANGKAH_METER = 0.68;
-        const METER_KE_LAT = 1 / 111320;
 
         function terapkanLangkah() {
             const rad = (kompasHeading * Math.PI) / 180;
-            const dLat = PANJANG_LANGKAH_METER * Math.cos(rad) * METER_KE_LAT;
-            const meterKeLng = 1 / (111320 * Math.cos((fusedPos.lat * Math.PI) / 180));
-            const dLng = PANJANG_LANGKAH_METER * Math.sin(rad) * meterKeLng;
-
-            kalman.shift(dLat, dLng, 0.5);
-            fusedPos.lat = kalman.lat;
-            fusedPos.lng = kalman.lng;
+            tracker.geser(PANJANG_LANGKAH_METER * Math.sin(rad), PANJANG_LANGKAH_METER * Math.cos(rad));
             cekDirty = true;
         }
 
+        // Arah hadap pengguna dari sensor orientasi Android, kompensasi kemiringan HP:
+        // HP datar -> pakai sisi atas HP; HP ditegakkan -> pakai arah belakang HP.
+        function hitungHeadingAndroid(alpha, beta, gamma) {
+            const r = Math.PI / 180;
+            const a = alpha * r, b = beta * r, g = gamma * r;
+            const sA = Math.sin(a), cA = Math.cos(a);
+            const sB = Math.sin(b), cB = Math.cos(b);
+            const sG = Math.sin(g), cG = Math.cos(g);
+            const yE = -sA * cB,                 yN = cA * cB;                  // sisi atas HP
+            const zE = -(sG * cA + cG * sB * sA), zN = -(sG * sA - cG * sB * cA); // belakang HP
+            const [e, n] = (Math.hypot(yE, yN) >= Math.hypot(zE, zN)) ? [yE, yN] : [zE, zN];
+            return ((Math.atan2(e, n) * 180) / Math.PI + 360) % 360;
+        }
+
         function aktifkanSensorPDR() {
-            // 1. Kompas — dihaluskan (low-pass melingkar) supaya arah tidak bergetar
             const handleOrientation = (event) => {
                 let arah = null;
                 if (typeof event.webkitCompassHeading === 'number') {
                     arah = event.webkitCompassHeading;
                 } else if (event.alpha !== null && event.alpha !== undefined) {
-                    arah = (360 - event.alpha) % 360;
+                    arah = (event.beta !== null && event.gamma !== null)
+                        ? hitungHeadingAndroid(event.alpha, event.beta, event.gamma)
+                        : (360 - event.alpha) % 360;
                 }
                 if (arah === null) return;
 
@@ -868,11 +924,10 @@
                     const d = ((arah - kompasHeading + 540) % 360) - 180;
                     kompasHeading = (kompasHeading + d * 0.18 + 360) % 360;
                 }
-                headingDirty = true; // digambar & dievaluasi di loop render (bukan tiap event)
+                headingDirty = true;
             };
 
             if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-                // iOS
                 DeviceOrientationEvent.requestPermission()
                     .then(res => {
                         if (res === 'granted') {
@@ -881,35 +936,30 @@
                     })
                     .catch(console.error);
             } else if ('ondeviceorientationabsolute' in window) {
-                // Android Chrome: pakai event ABSOLUTE saja. Event biasa memakai alpha relatif,
-                // kalau dua-duanya dipakai bersamaan arah akan loncat-loncat.
                 window.addEventListener('deviceorientationabsolute', handleOrientation, true);
             } else {
                 window.addEventListener('deviceorientation', handleOrientation, true);
             }
 
-            // 2. Akselerometer — deteksi puncak langkah dengan filter, bukan selisih mentah
-            const handleMotion = (event) => {
-                if (!fusedPos || kompasHeading === null) return;
+            if (!PAKAI_PDR) return;
 
+            const handleMotion = (event) => {
+                if (!tracker.ready || kompasHeading === null) return;
                 const acc = event.accelerationIncludingGravity || event.acceleration;
                 if (!acc || acc.x === null) return;
 
                 const mag = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
                 gravEst = gravEst * 0.92 + mag * 0.08;
                 const hp = mag - gravEst;
-
                 accPrev2 = accPrev1;
                 accPrev1 = accHalus;
                 accHalus = accHalus * 0.55 + hp * 0.45;
 
-                // Puncak: nilai sebelumnya di atas ambang & lebih tinggi dari tetangganya
                 if (accPrev1 > AMBANG_LANGKAH && accPrev1 > accPrev2 && accPrev1 >= accHalus) {
                     const now = performance.now();
                     const selang = now - lastStepTime;
                     if (selang > 320) {
                         lastStepTime = now;
-                        // Butuh 2 puncak berurutan agar goyangan tunggal tidak dihitung langkah
                         langkahBeruntun = selang < 1200 ? langkahBeruntun + 1 : 1;
                         if (langkahBeruntun >= 2) terapkanLangkah();
                     }
@@ -942,13 +992,12 @@
             if (document.visibilityState === 'visible' && watchId !== null) kunciLayarAktif();
         });
 
-        // Loop render: smoothing berbasis waktu (sama halus di 60Hz maupun 120Hz)
+        // Loop render: tiap frame ambil posisi prediksi terbaru lalu geser titik dengan halus
         function loopRenderInstan(ts) {
             const now = ts || performance.now();
             const dt = Math.min(0.1, Math.max(0.001, (now - (lastFrameTime || now)) / 1000));
             lastFrameTime = now;
 
-            // Panah kompas: diperbarui sekali per frame saja
             if (headingDirty && kompasHeading !== null) {
                 headingDirty = false;
                 cekDirty = true;
@@ -959,7 +1008,11 @@
                 }
             }
 
-            if (renderPos && fusedPos && markerPengguna) {
+            if (renderPos && fusedPos && markerPengguna && tracker.ready) {
+                const p = tracker.posisi(performance.now());
+                fusedPos.lat = p.lat;
+                fusedPos.lng = p.lng;
+
                 const cosLat = Math.cos((fusedPos.lat * Math.PI) / 180);
                 const dLat = fusedPos.lat - renderPos.lat;
                 const dLng = fusedPos.lng - renderPos.lng;
@@ -967,11 +1020,11 @@
 
                 let bergerak = false;
                 if (jarakM > 30) {
-                    renderPos.lat = fusedPos.lat;      // lompatan jauh: langsung pindah
+                    renderPos.lat = fusedPos.lat;
                     renderPos.lng = fusedPos.lng;
                     bergerak = true;
                 } else if (jarakM > 0.02) {
-                    const a = 1 - Math.exp(-dt / 0.12); // ~120 ms: halus tapi tetap responsif
+                    const a = 1 - Math.exp(-dt / 0.18); // ~0,18 dtk: meredam lonjakan koreksi GPS
                     renderPos.lat += dLat * a;
                     renderPos.lng += dLng * a;
                     bergerak = true;
@@ -985,13 +1038,11 @@
                     const latLng = [renderPos.lat, renderPos.lng];
                     markerPengguna.setLatLng(latLng);
 
-                    // Lingkaran akurasi (vektor, lebih berat) cukup ~4x per detik
                     if (now - lastCircleUpdate > 250) {
                         lingkaranAkurasi.setLatLng(latLng);
                         lastCircleUpdate = now;
                     }
 
-                    // Kamera ikut: geser hanya selisih pixel, tanpa reset tampilan peta
                     if (autoFollow) {
                         const off = map.latLngToContainerPoint(latLng).subtract(map.getSize().divideBy(2));
                         if (Math.abs(off.x) >= 1 || Math.abs(off.y) >= 1) {
@@ -1000,7 +1051,7 @@
                     }
                 }
 
-                // Hitung jarak & navigasi suara maksimal 5x per detik (sebelumnya tiap event sensor)
+                // Jarak & navigasi suara maksimal 5x per detik
                 if (cekDirty && (now - lastCek) > 200) {
                     cekDirty = false;
                     lastCek = now;
@@ -1029,44 +1080,39 @@
             iconAnchor: [20, 20]
         });
 
+        // Peti dicek BERURUTAN (#1 dulu, lalu #2). Dua titik yang berdekatan tidak lagi
+        // terbuka bersamaan hanya karena posisi pengguna ada di antara keduanya.
         function cekJarakHartaKarun(userLat, userLng) {
-            let jarakTerdekat = Infinity;
-            let hartaTerdekat = null;
-
-            daftarHartaKarun.forEach((harta) => {
-                if (!harta.ditemukan) {
-                    const jarak = map.distance([userLat, userLng], [harta.lat, harta.lng]);
-                    
-                    if (jarak < jarakTerdekat) {
-                        jarakTerdekat = jarak;
-                        hartaTerdekat = harta;
-                    }
-
-                    if (jarak <= RADIUS_TEMUKAN_METER) {
-                        harta.ditemukan = true;
-                        harta.marker.setIcon(ikonPetiBuka);
-                        harta.marker.setPopupContent(`
-                            <div class="popup-judul">✅ ${harta.nama} (Ditemukan!)</div>
-                            <div class="popup-ket">Harta karun ini sudah berhasil diklaim.</div>
-                        `);
-                        updateSkor();
-                        tampilkanModal(harta.nama);
-
-                        const sisaHarta = daftarHartaKarun.filter(h => !h.ditemukan).length;
-                        if (sisaHarta > 0) {
-                            ucapkanInstruksi(`Selamat! ${harta.nama} ditemukan. Lanjutkan pencarian ke peti berikutnya.`, true);
-                        } else {
-                            ucapkanInstruksi(`Luar biasa! ${harta.nama} ditemukan. Semua harta karun telah berhasil kamu kumpulkan!`, true);
-                        }
-                        arahTerakhirDiucapkan = "";
-                    }
-                }
-            });
-
             const infoJarak = document.getElementById('infoJarak');
-            if (hartaTerdekat && jarakTerdekat !== Infinity) {
-                infoJarak.textContent = `Jarak ke ${hartaTerdekat.nama}: ${Math.round(jarakTerdekat)} meter`;
-                perbaruiNavigasiSuara(userLat, userLng, hartaTerdekat, jarakTerdekat);
+            let target = daftarHartaKarun.find(h => !h.ditemukan);
+
+            if (target) {
+                const jarak = map.distance([userLat, userLng], [target.lat, target.lng]);
+                if (jarak <= RADIUS_TEMUKAN_METER) {
+                    target.ditemukan = true;
+                    target.marker.setIcon(ikonPetiBuka);
+                    target.marker.setPopupContent(`
+                        <div class="popup-judul">✅ ${target.nama} (Ditemukan!)</div>
+                        <div class="popup-ket">Harta karun ini sudah berhasil diklaim.</div>
+                    `);
+                    updateSkor();
+                    tampilkanModal(target.nama);
+
+                    const sisaHarta = daftarHartaKarun.filter(h => !h.ditemukan).length;
+                    if (sisaHarta > 0) {
+                        ucapkanInstruksi(`Selamat! ${target.nama} ditemukan. Lanjutkan pencarian ke peti berikutnya.`, true);
+                    } else {
+                        ucapkanInstruksi(`Luar biasa! ${target.nama} ditemukan. Semua harta karun telah berhasil kamu kumpulkan!`, true);
+                    }
+                    arahTerakhirDiucapkan = "";
+                    target = daftarHartaKarun.find(h => !h.ditemukan); // lanjut ke peti berikutnya
+                }
+            }
+
+            if (target) {
+                const jarak = map.distance([userLat, userLng], [target.lat, target.lng]);
+                infoJarak.textContent = `Jarak ke ${target.nama}: ${Math.round(jarak)} meter`;
+                perbaruiNavigasiSuara(userLat, userLng, target, jarak);
             } else {
                 infoJarak.textContent = "Semua harta karun telah ditemukan! 🎉";
                 perbaruiNavigasiSuara(userLat, userLng, null, 0);
@@ -1150,25 +1196,25 @@
             const akurasi = Math.round(pos.coords.accuracy);
             const waktu = pos.timestamp || Date.now();
 
-            // Abaikan bacaan kembar / urutan terbalik (getCurrentPosition + watchPosition bisa sama)
+            // Abaikan bacaan kembar / urutan terbalik
             if (waktu <= lastGpsTimestamp) return;
             lastGpsTimestamp = waktu;
 
-            // Tolak bacaan sangat buruk (> 45m) setelah terkunci, tapi jangan macet >10 detik
+            // Tolak bacaan sangat buruk (> 45m) setelah terkunci, tapi jangan macet > 10 detik
             const sekarang = performance.now();
-            if (fusedPos && akurasi > 45 && (sekarang - lastGpsAccepted) < 10000) {
+            if (tracker.ready && akurasi > 45 && (sekarang - lastGpsAccepted) < 10000) {
                 document.getElementById('statusGps').textContent = `Sensor Aktif (GPS ±${akurasi}m)`;
                 return;
             }
             lastGpsAccepted = sekarang;
 
-            if (fusedPos) {
-                // Lompatan terlalu jauh dari posisi saat ini: sinkron ulang filter
-                const selisih = map.distance([fusedPos.lat, fusedPos.lng], [rawLat, rawLng]);
-                if (selisih > Math.max(30, akurasi * 2.5)) kalman.reset();
-            }
+            // Umur bacaan: saat sampai ke JavaScript, fix GPS biasanya sudah 0,2–1 dtk lalu.
+            // Dipakai untuk memajukan posisi ke "sekarang" (kompensasi delay).
+            let umur = Date.now() - waktu;
+            if (umur < 0 || umur > 3000) umur = 0;
+            umur = Math.min(umur, 1200);
 
-            const filtered = kalman.process(rawLat, rawLng, akurasi, waktu);
+            tracker.proses(rawLat, rawLng, akurasi, pos.coords.speed, sekarang - umur);
 
             document.getElementById('statusGps').textContent = `Akurasi: ±${akurasi}m • Live`;
             if (autoFollow) {
@@ -1176,11 +1222,13 @@
                 btn.style.backgroundColor = "#2563eb";
             }
 
-            if (!markerPengguna) {
-                renderPos = { lat: filtered.lat, lng: filtered.lng };
-                fusedPos = { lat: filtered.lat, lng: filtered.lng };
+            const p = tracker.posisi(sekarang);
 
-                lingkaranAkurasi = L.circle([filtered.lat, filtered.lng], {
+            if (!markerPengguna) {
+                renderPos = { lat: p.lat, lng: p.lng };
+                fusedPos = { lat: p.lat, lng: p.lng };
+
+                lingkaranAkurasi = L.circle([p.lat, p.lng], {
                     radius: Math.min(akurasi, 25),
                     color: '#2563eb',
                     fillColor: '#3b82f6',
@@ -1188,18 +1236,15 @@
                     weight: 1
                 }).addTo(map);
 
-                markerPengguna = L.marker([filtered.lat, filtered.lng], {
+                markerPengguna = L.marker([p.lat, p.lng], {
                     icon: ikonPengguna,
                     zIndexOffset: 1000
                 }).addTo(map);
 
-                map.setView([filtered.lat, filtered.lng], 19, { animate: false });
+                map.setView([p.lat, p.lng], 19, { animate: false });
                 cekDirty = true;
                 animasiFrame = requestAnimationFrame(loopRenderInstan);
             } else {
-                // Kalman sudah menggabungkan langkah PDR + GPS, cukup ikuti hasilnya
-                fusedPos.lat = filtered.lat;
-                fusedPos.lng = filtered.lng;
                 lingkaranAkurasi.setRadius(Math.min(akurasi, 25));
                 cekDirty = true;
             }
